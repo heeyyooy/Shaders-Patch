@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify Whitecap terrain/water hook state from a runtime shader dump ZIP."""
+"""Verify whether Whitecap actually suppressed its terrain wash hook in a runtime shader dump ZIP."""
 
 from __future__ import annotations
 
@@ -8,6 +8,18 @@ import re
 import sys
 import zipfile
 from pathlib import Path
+
+OUT0 = re.compile(
+    r"layout\s*\(\s*location\s*=\s*0\s*\)\s*out\s+"
+    r"(?:highp\s+|mediump\s+|lowp\s+)?vec4\s+(\w+)\s*;"
+)
+OUT_ANY = re.compile(
+    r"(?m)^\s*out\s+(?:highp\s+|mediump\s+|lowp\s+)?vec4\s+(\w+)\s*;"
+)
+INDEXED_GBUFFER0 = re.compile(
+    r"layout\s*\(\s*location\s*=\s*0\s*,\s*index\s*=\s*0\s*\)"
+    r"\s*out\s+(?:highp\s+|mediump\s+|lowp\s+)?vec4\s+gbuffer_data_0\s*;"
+)
 
 
 def read_suffix(archive: zipfile.ZipFile, suffix: str) -> str | None:
@@ -31,34 +43,52 @@ def main() -> int:
         if terrain is None or water is None:
             raise ValueError("Both terrain and water fragment dumps are required.")
 
-        terrain_hook = bool(re.search(r"whitecap_wash\s*\(\s*gbuffer_data_0\s*\)\s*;", terrain))
-        water_target = re.findall(r"whitecap_foam\s*\(\s*(\w+)\s*\)\s*;", water)
-        pack = "not included"
+        terrain_hook = bool(re.search(
+            r"whitecap_wash\s*\(\s*gbuffer_data_0\s*\)\s*;", terrain
+        ))
+        water_targets = re.findall(
+            r"whitecap_foam\s*\(\s*(\w+)\s*\)\s*;", water
+        )
+        selected_pack = "not verifiable (latest.log missing)"
+        no_wash_log = False
         if log:
-            matches = re.findall(r"Using shaderpack:\s*(.+)", log, flags=re.IGNORECASE)
+            matches = re.findall(
+                r"Using shaderpack:\s*(.+)", log, flags=re.IGNORECASE
+            )
             if matches:
-                pack = matches[-1].strip()
+                selected_pack = matches[-1].strip()
+            no_wash_log = bool(re.search(
+                r"not shaped the way this Whitecap knows: no wash on its beaches",
+                log, flags=re.IGNORECASE
+            ))
 
-        print(f"Shaderpack from latest.log: {pack}")
-        print(f"Terrain hook whitecap_wash(gbuffer_data_0): {'PRESENT' if terrain_hook else 'ABSENT'}")
-        print(f"Water foam target: {water_target[-1] if water_target else 'NOT FOUND'}")
+        output0 = OUT0.search(terrain)
+        output_any = OUT_ANY.search(terrain)
+        indexed_output = bool(INDEXED_GBUFFER0.search(terrain))
 
-        if terrain_hook:
-            print("Terrain opt-out did not take effect in the generated terrain fragment shader.")
-        else:
-            print("Terrain opt-out is active in the generated terrain fragment shader.")
+        print(f"Shaderpack from latest.log: {selected_pack}")
+        print(f"Terrain packed G-buffer declaration has index=0: {indexed_output}")
+        print(f"Whitecap terrain wash call: {'PRESENT' if terrain_hook else 'ABSENT'}")
+        print(f"Whitecap no-wash log message: {'PRESENT' if no_wash_log else 'ABSENT'}")
+        print(f"Whitecap water foam target: {water_targets[-1] if water_targets else 'NOT FOUND'}")
+        print(f"Whitecap output matcher: OUT0={output0.group(1) if output0 else 'no match'}, "
+              f"OUT_ANY={output_any.group(1) if output_any else 'no match'}")
 
-        if water_target and water_target[-1] == "fragment_color":
-            print("Water foam targets the visible colour output.")
-        elif water_target:
-            print("Water foam targets a different output; inspect this shader before proceeding.")
-        else:
-            print("No Whitecap water foam call was found.")
-
+        passed = (
+            not terrain_hook
+            and no_wash_log
+            and indexed_output
+            and output0 is None
+            and output_any is None
+            and bool(water_targets)
+            and water_targets[-1] == "fragment_color"
+        )
+        print("PASS: terrain hook is suppressed and water foam still targets fragment_color." if passed
+              else "FAIL: expected terrain opt-out was not confirmed in the generated runtime shader.")
         if not log:
-            print("WARNING: latest.log is missing; the selected shaderpack could not be verified.")
+            print("WARNING: latest.log is missing; selected pack and Whitecap status cannot be verified.")
+        return 0 if passed else 1
 
-        return 0
     except (OSError, zipfile.BadZipFile, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
