@@ -8,11 +8,11 @@ The working v6 build fixes the Whitecap beach wash without overwriting Photon's 
 
 The remaining square/triangle pattern occurs on Photon water when Whitecap's shaderPackShading is enabled. The user reports that the same Whitecap configuration works with BSL, Complementary Reimagined, and MakeUp UltraFast. Reducing shaderPackShading to 0.0 hides the pattern but also removes the volumetric appearance of ocean waves; this setting must remain unchanged.
 
-### Source-level cause identified
+## Why v6 still shows facets
 
 Whitecap's generated Iris water vertex shader calls whitecap_hostVertex() immediately after _vert_init(). whitecap_hostVertex() tilts irs_Normal and irs_Tangent according to the Whitecap wave slope. Photon then constructs tbn from those already-tilted values.
 
-Photon declares its tbn varying as flat out mat3 tbn. That qualifier deliberately prevents interpolation across triangle vertices. The original intent is to keep a stable block-face basis for water classification, UV projection, and flow direction. But after Whitecap changes the vertex normals before Photon constructs the matrix, the flat TBN is no longer a stable geometric face basis: each triangle receives one provoking vertex's wave-tilted frame. Neighbouring triangles can therefore use different projection/classification frames, producing a visible triangle pattern even though v6 already smooth-interpolates the lighting normal.
+Photon declares tbn as a flat varying. In v6, the smoothly interpolated Whitecap normal/tangent are used for lighting, but the original flat TBN is still used for water projection and top/side/flow classification. Since Whitecap has already tilted its basis before Photon constructs tbn, this supposedly stable flat basis can differ from triangle to triangle. This is the specific path isolated by v9.
 
 ## v9 test: separate face orientation from wave shading
 
@@ -44,13 +44,17 @@ Install the v9 ZIP with Whitecap 2.4.2 and the same shader options/world/positio
 - If the grid disappears while the volumetric waves remain, the polluted flat TBN was the cause and this face-frame separation is the fix.
 - If it remains, the next investigation should inspect other Photon consumers of the flat TBN and the actual generated GLSL for this shader variant.
 
-The local ZIP has passed structural/CRC checks and the repository unit tests. Live Iris compilation and in-game appearance are not verified yet.
+Validation performed locally:
+- The v9 output ZIP passed CRC validation.
+- The builder verified that only the water fragment shader changed and that the v6 water settings remain enabled.
+- Six v9-specific Python unit tests passed.
+
+Live Iris GLSL compilation and in-game appearance are not verified yet.
 
 ## Repository contents
 
 - tools/build_compatibility_fix.py — v6 compatibility build.
 - tools/build_smooth_water_test.py — v7 historical experiment; inconclusive and not a fix.
-- tools/build_whitecap_smooth_surface_test.py — v8 historical experiment; invalid for the user's shader variant and not recommended.
 - tools/build_water_face_tbn_test.py — v9 build script.
 - patches/photon-v1.4-whitecap-water-face-tbn-v9.patch — fragment-shader patch for review.
 - tests/test_compatibility.py — v6 regression tests.
