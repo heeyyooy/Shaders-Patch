@@ -20,11 +20,14 @@ The builder writes `Steadfast-0.9.0-patch.zip` by default. You can also pass an 
 python tools/build_steadfast_whitecap_water_fix.py Steadfast-0.9.0.zip custom-output.zip
 ```
 
-The builder verifies the Git blob SHA-1 values of the three affected files against the official 0.9.0 source commit. It refuses to patch a different Steadfast revision. Only these files are changed:
+The builder verifies the Git blob SHA-1 values of the four affected files against the official 0.9.0 source commit. It refuses to patch a different Steadfast revision. Only these files are changed:
 
 - `shaders/program/world/lit.vsh`
 - `shaders/program/world/lit.fsh`
 - `shaders/environment/lighting/translucent.slang`
+- `shaders/program/world/lit_voxy.fsh`
+
+The Voxy-specific shader call passes its flat face normal into the new `whitecapWaterNormal` parameter slot. Voxy does not expose the per-vertex smooth Whitecap varying used by Steadfast's regular chunk shader, but the parameter list stays type-correct and the LOD shader can compile.
 
 The patch keeps Whitecap geometric displacement and `shaderPackShading`, as well as Steadfast's procedural waves, refraction, reflections, and water absorption. It uses a stable face normal for face classification and a smoothly interpolated Whitecap normal for the water-shading frame.
 
