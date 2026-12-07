@@ -1,18 +1,16 @@
 #!/usr/bin/env python3
-"""Build a Photon v1.4 × Whitecap 2.4.2 compatibility candidate (v6)."""
+"""Build Photon v1.4 × Whitecap 2.4.2 compatibility candidate v6."""
 
 from __future__ import annotations
-
-import argparse
-import hashlib
-import sys
-import zipfile
+import argparse, hashlib, sys, zipfile
 from pathlib import Path
 
 EXPECTED_SHA1 = "96c7730f5891a42e39bbf1f0f5a98fa99628a7fe"
 SOLID = "shaders/program/gbuffers_all_solid.fsh"
 DEFERRED = "shaders/program/d4_deferred_shading.fsh"
 BUFFERS = "shaders/include/buffers.glsl"
+VOXY_JSON = "shaders/program/voxy.json"
+VOXY_BLEND = "shaders/program/c1_blend_layers.fsh"
 WATER_FSH = "shaders/program/gbuffers_all_translucent.fsh"
 WATER_VSH = "shaders/program/gbuffers_all_translucent.vsh"
 
@@ -32,36 +30,66 @@ layout(
 #ifdef SPECULAR_MAPPING
 /* RENDERTARGETS: 1,2 */
 #endif"""
-NEW_SOLID_OUTPUTS = """layout(location = 0) out vec4 whitecap_ground_color; // ordinary albedo target for Whitecap's beach wash
-layout(location = 1) out vec4 gbuffer_data_0; // albedo, block ID, flat normal, light levels
-layout(location = 2) out vec4 gbuffer_data_1; // detailed normal, specular map (optional)
-
-/* RENDERTARGETS: 17,1 */
-
+NEW_SOLID_OUTPUTS = """#ifdef VOXY
+// Voxy owns colortex16 for its distant-water G-buffer. v6 moves that G-buffer to colortex2,
+// which is only consumed for LOD water pixels, leaving colortex16 for ordinary washed terrain albedo.
+layout(location = 0) out vec4 whitecap_ground_color;
+layout(location = 1) out vec4 gbuffer_data_0;
+layout(location = 2) out vec4 gbuffer_data_1;
+/* RENDERTARGETS: 16,1 */
 #ifdef NORMAL_MAPPING
-/* RENDERTARGETS: 17,1,2 */
+/* RENDERTARGETS: 16,1,2 */
 #endif
-
 #ifdef SPECULAR_MAPPING
-/* RENDERTARGETS: 17,1,2 */
+/* RENDERTARGETS: 16,1,2 */
+#endif
+#else
+#ifdef LOD_MOD_ACTIVE
+// Distant Horizons owns colortex15 as its combined depth. Do not let Whitecap treat packed data as a colour.
+layout(location = 0, index = 0) out vec4 gbuffer_data_0;
+layout(location = 1) out vec4 gbuffer_data_1;
+/* RENDERTARGETS: 1 */
+#ifdef NORMAL_MAPPING
+/* RENDERTARGETS: 1,2 */
+#endif
+#ifdef SPECULAR_MAPPING
+/* RENDERTARGETS: 1,2 */
+#endif
+#else
+// With no LOD mod, colortex15 is otherwise unused and can safely hold the washed albedo.
+layout(location = 0) out vec4 whitecap_ground_color;
+layout(location = 1) out vec4 gbuffer_data_0;
+layout(location = 2) out vec4 gbuffer_data_1;
+/* RENDERTARGETS: 15,1 */
+#ifdef NORMAL_MAPPING
+/* RENDERTARGETS: 15,1,2 */
+#endif
+#ifdef SPECULAR_MAPPING
+/* RENDERTARGETS: 15,1,2 */
+#endif
+#endif
 #endif"""
 
-OLD_PACK_ANCHOR = "    gbuffer_data_0.x = pack_unorm_2x8(base_color.rg);"
-NEW_PACK_ANCHOR = """    // Separate un-packed albedo target: Whitecap modifies this after hostMain().
-    // Alpha marks pixels for which this solid pass wrote a valid albedo sample.
+OLD_ALBEDO_PACK = "    gbuffer_data_0.x = pack_unorm_2x8(base_color.rg);"
+NEW_ALBEDO_PACK = """#if defined VOXY || !defined LOD_MOD_ACTIVE
+    // Whitecap washes this ordinary RGBA output after hostMain(); packed G-buffer channels stay untouched.
     whitecap_ground_color = vec4(base_color.rgb, 1.0);
+#endif
 
-""" + OLD_PACK_ANCHOR
+""" + OLD_ALBEDO_PACK
 
 OLD_DEFERRED_ALBEDO = """        vec3 albedo = vec3(data[0], data[1].x);
         uint material_mask = uint(255.0 * data[1].y);"""
 NEW_DEFERRED_ALBEDO = """        vec3 albedo = vec3(data[0], data[1].x);
-        // If the solid pass wrote an ordinary albedo target, it may contain Whitecap's beach wash.
-        // The packed G-buffer remains untouched and continues to own material ID, normals and light data.
-        vec4 whitecap_ground = texelFetch(colortex17, texel, 0);
-        if (!is_lod && whitecap_ground.a > 0.5) {
-            albedo = whitecap_ground.rgb;
-        }
+#if defined VOXY
+        // colortex16 is the separate, ordinary albedo target. Voxy's LOD water G-buffer moved to colortex2.
+        vec4 whitecap_ground = texelFetch(colortex16, texel, 0);
+        if (!is_lod && whitecap_ground.a > 0.5) albedo = whitecap_ground.rgb;
+#elif !defined LOD_MOD_ACTIVE
+        // Without LOD mods, colortex15 is the spare full-resolution target used for washed albedo.
+        vec4 whitecap_ground = texelFetch(colortex15, texel, 0);
+        if (whitecap_ground.a > 0.5) albedo = whitecap_ground.rgb;
+#endif
         uint material_mask = uint(255.0 * data[1].y);"""
 
 OLD_WATER_OUTPUTS = """#ifdef PROGRAM_GBUFFERS_WATER
@@ -78,10 +106,10 @@ layout(location = 1) out vec4 refraction_data;
 #else"""
 
 OLD_TBN_VSH = "flat out mat3 tbn;"
-NEW_TBN_VSH = """flat out mat3 tbn; // Keep the face frame flat for water projection and top/side classification.
+NEW_TBN_VSH = """flat out mat3 tbn; // Keep face frame flat for water projection and top/side classification.
 #if defined PROGRAM_GBUFFERS_WATER
-out vec3 photon_water_normal; // Whitecap's per-vertex tilt, smoothly interpolated for lighting.
-out vec3 photon_water_tangent; // Matching tangent for a stable smooth shading frame.
+out vec3 photon_water_normal;
+out vec3 photon_water_tangent;
 #endif"""
 OLD_TBN_FSH = "flat in mat3 tbn;"
 NEW_TBN_FSH = """flat in mat3 tbn;
@@ -89,13 +117,13 @@ NEW_TBN_FSH = """flat in mat3 tbn;
 in vec3 photon_water_normal;
 in vec3 photon_water_tangent;
 #endif"""
-OLD_WATER_NORMAL_FLIP = """#if defined PROGRAM_GBUFFERS_WATER
+OLD_NORMAL_FLIP = """#if defined PROGRAM_GBUFFERS_WATER
     // Fix issue where the normal of the bottom of the water surface is flipped
     if (dot(position_scene, tbn[2]) > 0.0) {
         tbn[2] = -tbn[2];
     }
 #endif"""
-NEW_WATER_NORMAL_FLIP = """#if defined PROGRAM_GBUFFERS_WATER
+NEW_NORMAL_FLIP = """#if defined PROGRAM_GBUFFERS_WATER
     // Fix issue where the normal of the bottom of the water surface is flipped
     if (dot(position_scene, tbn[2]) > 0.0) {
         tbn[2] = -tbn[2];
@@ -107,9 +135,8 @@ OLD_NORMAL_INIT = """    Material material;
     vec3 normal = tbn[2];
     vec3 normal_tangent = vec3(0.0, 0.0, 1.0);"""
 NEW_NORMAL_INIT = """    Material material;
-
-    // Whitecap tilts each water vertex. Keep Photon's flat face frame for water
-    // projection/classification, but use its smoothly interpolated frame for shading.
+    // Keep Photon's flat face frame for water projection/classification, but shade with the
+    // smoothly interpolated Whitecap per-vertex normal and tangent.
     mat3 photon_smooth_tbn = tbn;
 #ifdef PROGRAM_GBUFFERS_WATER
     vec3 smooth_normal = normalize(photon_water_normal);
@@ -126,13 +153,16 @@ NEW_NORMAL_INIT = """    Material material;
     }
     float smooth_handedness = sign(dot(cross(smooth_normal, smooth_tangent), tbn[1]));
     if (abs(smooth_handedness) < 0.5) smooth_handedness = 1.0;
-    vec3 smooth_bitangent
-        = normalize(cross(smooth_normal, smooth_tangent)) * smooth_handedness;
+    vec3 smooth_bitangent = normalize(cross(smooth_normal, smooth_tangent)) * smooth_handedness;
     photon_smooth_tbn = mat3(smooth_tangent, smooth_bitangent, smooth_normal);
 #endif
-
     vec3 normal = photon_smooth_tbn[2];
     vec3 normal_tangent = vec3(0.0, 0.0, 1.0);"""
+
+VOXY_DRAWS_OLD = '"translucentDrawBuffers": [\n        13,\n        16\n    ]'
+VOXY_DRAWS_NEW = '"translucentDrawBuffers": [\n        13,\n        2\n    ]'
+VOXY_READ_OLD = "uniform sampler2D colortex16; // distant water gbuffer 0"
+VOXY_READ_NEW = "uniform sampler2D colortex2; // Voxy distant-water G-buffer (moved here to free colortex16 for Whitecap albedo)"
 
 def sha1_file(path: Path) -> str:
     digest = hashlib.sha1()
@@ -144,7 +174,7 @@ def sha1_file(path: Path) -> str:
 def replace_once(text: str, old: str, new: str, label: str) -> str:
     count = text.count(old)
     if count != 1:
-        raise ValueError(f"Expected exactly one {label} anchor; found {count}.")
+        raise ValueError(f"{label}: expected exactly one anchor, found {count}.")
     return text.replace(old, new, 1)
 
 def build(source: Path, destination: Path) -> None:
@@ -154,84 +184,102 @@ def build(source: Path, destination: Path) -> None:
         raise ValueError("Input and output paths must differ.")
     actual = sha1_file(source)
     if actual != EXPECTED_SHA1:
-        raise ValueError(f"Only clean official Photon v1.4 is accepted. Expected {EXPECTED_SHA1}; got {actual}.")
+        raise ValueError(f"Only clean official Photon v1.4 is accepted. Expected {EXPECTED_SHA1}, got {actual}.")
 
     with zipfile.ZipFile(source, "r") as src:
-        files = {info.filename: src.read(info.filename) for info in src.infolist() if not info.is_dir()}
         infos = src.infolist()
+        files = {info.filename: src.read(info.filename) for info in infos if not info.is_dir()}
 
-    solid = files[SOLID].decode("utf-8")
-    deferred = files[DEFERRED].decode("utf-8")
-    buffers = files[BUFFERS].decode("utf-8")
-    water_fsh = files[WATER_FSH].decode("utf-8")
-    water_vsh = files[WATER_VSH].decode("utf-8")
+    required = [SOLID, DEFERRED, BUFFERS, VOXY_JSON, VOXY_BLEND, WATER_FSH, WATER_VSH]
+    for path in required:
+        if path not in files:
+            raise ValueError(f"Required Photon file is missing: {path}")
 
-    if "whitecap_wash(base_color)" in solid or "whitecap_ground_color" in solid:
-        raise ValueError("Input already contains a Whitecap albedo adapter.")
+    texts = {path: files[path].decode("utf-8") for path in required}
 
-    solid = replace_once(solid, OLD_SOLID_OUTPUTS, NEW_SOLID_OUTPUTS, "solid MRT outputs")
-    solid = replace_once(solid, OLD_PACK_ANCHOR, NEW_PACK_ANCHOR, "solid albedo assignment")
+    solid = texts[SOLID]
+    if "whitecap_ground_color" in solid or "whitecap_wash(" in solid:
+        raise ValueError("Input already appears to contain a Whitecap compatibility patch.")
+    solid = replace_once(solid, OLD_SOLID_OUTPUTS, NEW_SOLID_OUTPUTS, "solid MRT declarations")
+    solid = replace_once(solid, OLD_ALBEDO_PACK, NEW_ALBEDO_PACK, "solid albedo output")
 
-    if "uniform sampler2D colortex17;" in deferred:
-        raise ValueError("Deferred albedo adapter already present.")
+    deferred = texts[DEFERRED]
     deferred = replace_once(
         deferred,
         "uniform sampler2D colortex1; // gbuffer 0\n",
-        "uniform sampler2D colortex1; // gbuffer 0\nuniform sampler2D colortex17; // un-packed solid albedo, optionally washed by Whitecap\n",
-        "deferred sampler",
+        "uniform sampler2D colortex1; // gbuffer 0\n"
+        "#ifdef VOXY\n"
+        "uniform sampler2D colortex16; // Whitecap albedo; Voxy water G-buffer is moved to colortex2\n"
+        "#elif !defined LOD_MOD_ACTIVE\n"
+        "uniform sampler2D colortex15; // Whitecap albedo; spare target when no LOD mod is active\n"
+        "#endif\n",
+        "deferred albedo sampler",
     )
-    deferred = replace_once(deferred, OLD_DEFERRED_ALBEDO, NEW_DEFERRED_ALBEDO, "deferred albedo decode")
+    deferred = replace_once(deferred, OLD_DEFERRED_ALBEDO, NEW_DEFERRED_ALBEDO, "deferred albedo selection")
 
-    if "colortex17Format" in buffers:
-        raise ValueError("colortex17 is already declared in the buffer directives.")
-    old_voxy_block = """#ifdef VOXY
-// Ty Cortex for the extra color textures!
-const int colortex16Format = RGBA16; // Voxy water gbuffer data
-const bool colortex16Clear = true;
-const vec4 colortex16ClearColor = vec4(0.0, 0.0, 0.0, 0.0);
-#endif"""
-    # tolerate the whitespace exactly as shipped in the Photon v1.4 source
-    old_voxy_block_actual = """#ifdef VOXY 
-// Ty Cortex for the extra color textures! 
-const int colortex16Format = RGBA16; // Voxy water gbuffer data 
-const bool colortex16Clear = true;
-const vec4 colortex16ClearColor = vec4(0.0, 0.0, 0.0, 0.0);
-#endif"""
-    if old_voxy_block in buffers:
-        old_voxy_block_actual = old_voxy_block
-    new_voxy_block = old_voxy_block_actual + """
-    
-// Separate, cleared albedo target so Whitecap can wash colour without touching the packed G-buffer.
-const int colortex17Format = RGBA16F;
-const bool colortex17Clear = true;
-const vec4 colortex17ClearColor = vec4(0.0, 0.0, 0.0, 0.0);"""
-    buffers = replace_once(buffers, old_voxy_block_actual, new_voxy_block, "Voxy buffer directive block")
+    buffers = texts[BUFFERS]
+    buffers = replace_once(
+        buffers,
+        "const int colortex15Format = R32F;           // full res    | LoD combined depth buffer (d1 -> c2)",
+        "#ifdef LOD_MOD_ACTIVE\n"
+        "const int colortex15Format = R32F;           // full res    | LoD combined depth buffer (d1 -> c2)\n"
+        "#else\n"
+        "const int colortex15Format = RGBA16F;        // full res    | Whitecap washed terrain albedo (solid -> d4)\n"
+        "#endif",
+        "colortex15 format",
+    )
+    buffers = replace_once(
+        buffers,
+        "const bool colortex15Clear = false;",
+        "#ifdef LOD_MOD_ACTIVE\n"
+        "const bool colortex15Clear = false;\n"
+        "#else\n"
+        "const bool colortex15Clear = true;\n"
+        "const vec4 colortex15ClearColor = vec4(0.0, 0.0, 0.0, 0.0);\n"
+        "#endif",
+        "colortex15 clear",
+    )
 
+    voxy_json = texts[VOXY_JSON]
+    voxy_json = replace_once(voxy_json, VOXY_DRAWS_OLD, VOXY_DRAWS_NEW, "Voxy translucent draw buffers")
+    voxy_blend = texts[VOXY_BLEND]
+    voxy_blend = replace_once(voxy_blend, VOXY_READ_OLD, VOXY_READ_NEW, "Voxy blend sampler")
+    voxy_blend = replace_once(voxy_blend, "texelFetch(colortex16, texel, 0)", "texelFetch(colortex2, texel, 0)", "Voxy blend G-buffer sample")
+
+    water_fsh = texts[WATER_FSH]
     water_fsh = replace_once(water_fsh, OLD_WATER_OUTPUTS, NEW_WATER_OUTPUTS, "water output mapping")
-    water_vsh = replace_once(water_vsh, OLD_TBN_VSH, NEW_TBN_VSH, "water vertex TBN declaration")
-    water_fsh = replace_once(water_fsh, OLD_TBN_FSH, NEW_TBN_FSH, "water fragment TBN declaration")
-    water_vsh = replace_once(water_vsh, OLD_WATER_NORMAL_FLIP, NEW_WATER_NORMAL_FLIP, "water normal flip/output")
-    water_fsh = replace_once(water_fsh, OLD_NORMAL_INIT, NEW_NORMAL_INIT, "water normal initialization")
+    water_vsh = texts[WATER_VSH]
+    water_vsh = replace_once(water_vsh, OLD_TBN_VSH, NEW_TBN_VSH, "water vertex TBN")
+    water_fsh = replace_once(water_fsh, OLD_TBN_FSH, NEW_TBN_FSH, "water fragment TBN")
+    water_vsh = replace_once(water_vsh, OLD_NORMAL_FLIP, NEW_NORMAL_FLIP, "water normal export")
+    water_fsh = replace_once(water_fsh, OLD_NORMAL_INIT, NEW_NORMAL_INIT, "water smooth TBN initialization")
     water_fsh = water_fsh.replace("normal = tbn * normal_tangent;", "normal = photon_smooth_tbn * normal_tangent;")
     water_fsh = water_fsh.replace("normal = tbn_fixed * normal_tangent;", "normal = photon_smooth_tbn * normal_tangent;")
     water_fsh = water_fsh.replace("tbn[2],", "photon_smooth_tbn[2],")
     water_fsh = water_fsh.replace("dot(tbn[2], direction_world)", "dot(photon_smooth_tbn[2], direction_world)")
 
-    files[SOLID] = solid.encode()
-    files[DEFERRED] = deferred.encode()
-    files[BUFFERS] = buffers.encode()
-    files[WATER_FSH] = water_fsh.encode()
-    files[WATER_VSH] = water_vsh.encode()
+    patched_texts = {
+        SOLID: solid,
+        DEFERRED: deferred,
+        BUFFERS: buffers,
+        VOXY_JSON: voxy_json,
+        VOXY_BLEND: voxy_blend,
+        WATER_FSH: water_fsh,
+        WATER_VSH: water_vsh,
+    }
+    originals = dict(files)
+    for path, text in patched_texts.items():
+        files[path] = text.encode("utf-8")
 
-    expected = {SOLID, DEFERRED, BUFFERS, WATER_FSH, WATER_VSH}
-    with zipfile.ZipFile(source, "r") as src:
-        original = {info.filename: src.read(info.filename) for info in src.infolist() if not info.is_dir()}
-    changed = {path for path in files if files[path] != original[path]}
-    if changed != expected:
-        raise RuntimeError(f"Unexpected changed files: {sorted(changed)}")
+    expected_changed = set(required)
+    changed = {path for path in files if files[path] != originals[path]}
+    if changed != expected_changed:
+        raise RuntimeError(f"Unexpected changed file set: {sorted(changed)}")
 
     destination.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(source, "r") as src, zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as dst:
+    with zipfile.ZipFile(source, "r") as src, zipfile.ZipFile(
+        destination, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6
+    ) as dst:
         for info in infos:
             dst.writestr(info, b"" if info.is_dir() else files[info.filename])
 
@@ -240,51 +288,53 @@ const vec4 colortex17ClearColor = vec4(0.0, 0.0, 0.0, 0.0);"""
         if bad:
             destination.unlink(missing_ok=True)
             raise RuntimeError(f"ZIP CRC validation failed at {bad}.")
-        s = result.read(SOLID).decode()
-        d = result.read(DEFERRED).decode()
-        b = result.read(BUFFERS).decode()
-        wf = result.read(WATER_FSH).decode()
-        wv = result.read(WATER_VSH).decode()
-        combined = "\n".join((s, d, b, wf, wv))
-        required = [
-            "layout(location = 0) out vec4 whitecap_ground_color;",
-            "layout(location = 1) out vec4 gbuffer_data_0;",
-            "layout(location = 2) out vec4 gbuffer_data_1;",
-            "RENDERTARGETS: 17,1,2",
-            "whitecap_ground_color = vec4(base_color.rgb, 1.0);",
-            "uniform sampler2D colortex17;",
-            "if (!is_lod && whitecap_ground.a > 0.5)",
-            "const int colortex17Format = RGBA16F;",
-            "const bool colortex17Clear = true;",
-            "layout(location = 0) out vec4 fragment_color;",
-            "layout(location = 1) out vec4 refraction_data;",
-            "out vec3 photon_water_normal;",
-            "out vec3 photon_water_tangent;",
-            "in vec3 photon_water_normal;",
-            "in vec3 photon_water_tangent;",
-            "photon_water_normal = tbn[2];",
-            "photon_water_tangent = tbn[0];",
-            "photon_smooth_tbn",
+        s = result.read(SOLID).decode("utf-8")
+        d = result.read(DEFERRED).decode("utf-8")
+        b = result.read(BUFFERS).decode("utf-8")
+        j = result.read(VOXY_JSON).decode("utf-8")
+        c = result.read(VOXY_BLEND).decode("utf-8")
+        wf = result.read(WATER_FSH).decode("utf-8")
+        wv = result.read(WATER_VSH).decode("utf-8")
+
+        checks = [
+            ("location = 0) out vec4 whitecap_ground_color", s),
+            ("location = 0, index = 0) out vec4 gbuffer_data_0", s),
+            ("whitecap_ground_color = vec4(base_color.rgb, 1.0);", s),
+            ("layout(location = 0) out vec4 fragment_color;", wf),
+            ("layout(location = 1) out vec4 refraction_data;", wf),
+            ("RENDERTARGETS: 13,3", wf),
+            ("texelFetch(colortex16, texel, 0)", d),
+            ("texelFetch(colortex15, texel, 0)", d),
+            ("colortex15Format = RGBA16F", b),
+            ("colortex15ClearColor", b),
+            (VOXY_DRAWS_NEW, j),
+            ("texelFetch(colortex2, texel, 0)", c),
+            ("photon_water_normal", wf),
+            ("photon_water_tangent", wf),
+            ("photon_water_normal = tbn[2]", wv),
+            ("photon_water_tangent = tbn[0]", wv),
         ]
-        missing = [item for item in required if item not in combined]
-        if missing:
+        for needle, body in checks:
+            if needle not in body:
+                destination.unlink(missing_ok=True)
+                raise RuntimeError(f"Post-write check failed: missing {needle}")
+        if "whitecap_wash(" in s:
             destination.unlink(missing_ok=True)
-            raise RuntimeError(f"Post-write verification failed: {missing}")
-        if "whitecap_wash(base_color)" in s or "photon_whitecap_wash_noop" in s:
+            raise RuntimeError("Photon host shader must not call Whitecap's injected helper directly.")
+        if "colortex17" in "\n".join([s, d, b, j, c, wf, wv]):
             destination.unlink(missing_ok=True)
-            raise RuntimeError("The invalid manual Whitecap function call/no-op from v5 remains.")
-        if s.index("whitecap_ground_color = vec4(base_color.rgb, 1.0);") > s.index(OLD_PACK_ANCHOR):
-            destination.unlink(missing_ok=True)
-            raise RuntimeError("The ordinary albedo output is written after the packed G-buffer.")
-    print(f"Compatibility v6 written: {destination}")
+            raise RuntimeError("Unexpected colortex17 reference.")
+
+    print(f"Compatibility v6 written to: {destination}")
     print(f"Input SHA-1: {actual}")
-    print("Changed 5 GLSL files. No direct whitecap_wash() call remains in Photon source.")
-    print("Static ZIP checks passed; Iris runtime compilation and visual verification are still required.")
+    print("Changed exactly 7 files. No direct whitecap_wash() calls and no colortex17.")
+    print("No-LOD runtime uses free colortex15; VOXY runtime reuses colortex16 and moves Voxy's water G-buffer to colortex2.")
+    print("Static ZIP verification passed. Iris runtime compilation and in-game appearance remain to be tested.")
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("input_zip", type=Path)
-    parser.add_argument("output_zip", type=Path)
+    parser.add_argument("input_zip", type=Path, help="Clean official Photon v1.4 ZIP")
+    parser.add_argument("output_zip", type=Path, help="Compatibility v6 output ZIP")
     args = parser.parse_args()
     try:
         build(args.input_zip, args.output_zip)
