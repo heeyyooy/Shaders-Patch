@@ -24,6 +24,7 @@ from tools.build_steadfast_whitecap_water_fix import (
     patch_lit_vsh,
     patch_lit_fsh,
     patch_translucent_slang,
+    git_blob_sha1,
 )
 
 
