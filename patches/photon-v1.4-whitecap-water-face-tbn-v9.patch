@@ -1,0 +1,54 @@
+--- a/shaders/program/gbuffers_all_translucent.fsh
++++ b/shaders/program/gbuffers_all_translucent.fsh
+@@ -416,6 +416,29 @@
+     // Keep Photon's flat face frame for water projection/classification, but shade with the
+     // smoothly interpolated Whitecap per-vertex normal and tangent.
+     mat3 photon_smooth_tbn = tbn;
++    // Whitecap tilts irs_Normal before Photon builds tbn in the vertex shader.
++    // Because tbn is flat-qualified, it then carries one provoking vertex's wave normal
++    // into the whole triangle. Rebuild a stable block-face frame for projection/classification.
++    mat3 photon_face_tbn = tbn;
++#ifdef PROGRAM_GBUFFERS_WATER
++    if (abs(tbn[2].y) > 1e-4) {
++        vec3 face_normal = vec3(0.0, sign(tbn[2].y), 0.0);
++        vec2 face_tangent_xz = tbn[0].xz;
++        if (dot(face_tangent_xz, face_tangent_xz) < 1e-4) {
++            face_tangent_xz = vec2(tbn[1].z, -tbn[1].x);
++        }
++        vec3 face_tangent = abs(face_tangent_xz.x) >= abs(face_tangent_xz.y)
++            ? vec3(sign(face_tangent_xz.x), 0.0, 0.0)
++            : vec3(0.0, 0.0, sign(face_tangent_xz.y));
++        if (dot(face_tangent, face_tangent) < 0.5) {
++            face_tangent = vec3(1.0, 0.0, 0.0);
++        }
++        float face_handedness = sign(dot(cross(face_tangent, face_normal), tbn[1]));
++        if (abs(face_handedness) < 0.5) face_handedness = 1.0;
++        vec3 face_bitangent = normalize(cross(face_tangent, face_normal)) * face_handedness;
++        photon_face_tbn = mat3(face_tangent, face_bitangent, face_normal);
++    }
++#endif
+ #ifdef PROGRAM_GBUFFERS_WATER
+     vec3 smooth_normal = normalize(photon_water_normal);
+     vec3 smooth_tangent = photon_water_tangent
+@@ -461,11 +484,11 @@
+ 
+ #ifdef WATER_WAVES
+         if (true) {
+-            vec3 flat_normal = tbn[2];
++            vec3 flat_normal = photon_face_tbn[2];
+ 
+ #ifdef LOD_MOD_ACTIVE
+-            mat3 tbn_fixed = tbn;
+-            if (normal.y > 0.99) {
++            mat3 tbn_fixed = photon_face_tbn;
++            if (flat_normal.y > 0.99) {
+                 // Top surface: Use hardcoded TBN matrix pointing upwards that
+                 // is the same for LoD water and regular water
+                 tbn_fixed = mat3(
+@@ -475,7 +498,7 @@
+                 );
+             }
+ #else
+-#define tbn_fixed tbn
++#define tbn_fixed photon_face_tbn
+ #endif
