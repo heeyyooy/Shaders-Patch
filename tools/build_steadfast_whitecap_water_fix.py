@@ -332,8 +332,10 @@ def main() -> int:
     parser.add_argument("input_zip", type=Path, help="Official Steadfast-0.9.0.zip")
     parser.add_argument(
         "output_zip",
+        nargs="?",
         type=Path,
-        help="Patched Steadfast-0.9.0-Whitecap-Smooth-Water.zip",
+        default=Path("Steadfast-0.9.0-patch.zip"),
+        help="Output ZIP (default: Steadfast-0.9.0-patch.zip)",
     )
     args = parser.parse_args()
     try:
