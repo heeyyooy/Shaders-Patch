@@ -1,0 +1,192 @@
+--- a/shaders/include/buffers.glsl
++++ b/shaders/include/buffers.glsl
+@@ -46,4 +46,9 @@
+ const bool colortex16Clear = true;
+ const vec4 colortex16ClearColor = vec4(0.0, 0.0, 0.0, 0.0);
+ #endif
++
++// Separate, cleared albedo target so Whitecap can wash colour without touching the packed G-buffer.
++const int colortex17Format = RGBA16F;
++const bool colortex17Clear = true;
++const vec4 colortex17ClearColor = vec4(0.0, 0.0, 0.0, 0.0);
+ */
+--- a/shaders/program/d4_deferred_shading.fsh
++++ b/shaders/program/d4_deferred_shading.fsh
+@@ -46,6 +46,7 @@
+ 
+ uniform sampler2D colortex0; // skytextured output
+ uniform sampler2D colortex1; // gbuffer 0
++uniform sampler2D colortex17; // un-packed solid albedo, optionally washed by Whitecap
+ uniform sampler2D colortex2; // gbuffer 1
+ uniform sampler2D colortex3; // OF damage overlay, armor glint
+ uniform sampler2D colortex4; // sky map
+@@ -336,6 +337,12 @@
+         );
+ 
+         vec3 albedo = vec3(data[0], data[1].x);
++        // If the solid pass wrote an ordinary albedo target, it may contain Whitecap's beach wash.
++        // The packed G-buffer remains untouched and continues to own material ID, normals and light data.
++        vec4 whitecap_ground = texelFetch(colortex17, texel, 0);
++        if (!is_lod && whitecap_ground.a > 0.5) {
++            albedo = whitecap_ground.rgb;
++        }
+         uint material_mask = uint(255.0 * data[1].y);
+         vec3 flat_normal = decode_unit_vector(data[2]);
+         vec2 light_levels = data[3];
+--- a/shaders/program/gbuffers_all_solid.fsh
++++ b/shaders/program/gbuffers_all_solid.fsh
+@@ -11,21 +11,18 @@
+ 
+ #include "/include/global.glsl"
+ 
+-layout(
+-    location = 0
+-) out vec4 gbuffer_data_0; // albedo, block ID, flat normal, light levels
+-layout(
+-    location = 1
+-) out vec4 gbuffer_data_1; // detailed normal, specular map (optional)
+-
+-/* RENDERTARGETS: 1 */
++layout(location = 0) out vec4 whitecap_ground_color; // ordinary albedo target for Whitecap's beach wash
++layout(location = 1) out vec4 gbuffer_data_0; // albedo, block ID, flat normal, light levels
++layout(location = 2) out vec4 gbuffer_data_1; // detailed normal, specular map (optional)
++
++/* RENDERTARGETS: 17,1 */
+ 
+ #ifdef NORMAL_MAPPING
+-/* RENDERTARGETS: 1,2 */
++/* RENDERTARGETS: 17,1,2 */
+ #endif
+ 
+ #ifdef SPECULAR_MAPPING
+-/* RENDERTARGETS: 1,2 */
++/* RENDERTARGETS: 17,1,2 */
+ #endif
+@@ -477,6 +474,10 @@
+ #define material_mask new_material_mask
+ #endif
+ 
++    // Separate un-packed albedo target: Whitecap modifies this after hostMain().
++    // Alpha marks pixels for which this solid pass wrote a valid albedo sample.
++    whitecap_ground_color = vec4(base_color.rgb, 1.0);
++
+     gbuffer_data_0.x = pack_unorm_2x8(base_color.rg);
+     gbuffer_data_0.y = pack_unorm_2x8(
+         base_color.b,
+--- a/shaders/program/gbuffers_all_translucent.fsh
++++ b/shaders/program/gbuffers_all_translucent.fsh
+@@ -13,10 +13,10 @@
+ #include "/include/global.glsl"
+ 
+ #ifdef PROGRAM_GBUFFERS_WATER
+-layout(location = 0) out vec4 refraction_data;
+-layout(location = 1) out vec4 fragment_color;
+-
+-/* RENDERTARGETS: 3,13 */
++layout(location = 0) out vec4 fragment_color;
++layout(location = 1) out vec4 refraction_data;
++
++/* RENDERTARGETS: 13,3 */
+ #else
+ layout(location = 0) out vec4 fragment_color;
+ 
+@@ -36,6 +36,10 @@
+ 
+ flat in uint material_mask;
+ flat in mat3 tbn;
++#if defined PROGRAM_GBUFFERS_WATER
++in vec3 photon_water_normal;
++in vec3 photon_water_tangent;
++#endif
+@@ -409,7 +413,31 @@
+     // Get material and normal
+ 
+     Material material;
+-    vec3 normal = tbn[2];
++
++    // Whitecap tilts each water vertex. Keep Photon's flat face frame for water
++    // projection/classification, but use its smoothly interpolated frame for shading.
++    mat3 photon_smooth_tbn = tbn;
++#ifdef PROGRAM_GBUFFERS_WATER
++    vec3 smooth_normal = normalize(photon_water_normal);
++    vec3 smooth_tangent = photon_water_tangent
++        - smooth_normal * dot(smooth_normal, photon_water_tangent);
++    float smooth_tangent_length = length(smooth_tangent);
++    if (smooth_tangent_length > 1e-4) {
++        smooth_tangent /= smooth_tangent_length;
++    } else {
++        vec3 fallback_axis = abs(smooth_normal.y) < 0.999
++            ? vec3(0.0, 1.0, 0.0)
++            : vec3(1.0, 0.0, 0.0);
++        smooth_tangent = normalize(cross(fallback_axis, smooth_normal));
++    }
++    float smooth_handedness = sign(dot(cross(smooth_normal, smooth_tangent), tbn[1]));
++    if (abs(smooth_handedness) < 0.5) smooth_handedness = 1.0;
++    vec3 smooth_bitangent
++        = normalize(cross(smooth_normal, smooth_tangent)) * smooth_handedness;
++    photon_smooth_tbn = mat3(smooth_tangent, smooth_bitangent, smooth_normal);
++#endif
++
++    vec3 normal = photon_smooth_tbn[2];
+     vec3 normal_tangent = vec3(0.0, 0.0, 1.0);
+@@ -487,7 +515,7 @@
+                 light_levels.y,
+                 flowing_water
+             );
+-            normal = tbn_fixed * normal_tangent;
++            normal = photon_smooth_tbn * normal_tangent;
+@@ -551,7 +579,7 @@
+             fragment_color.rgb,
+             material_mask,
+             world_pos,
+-            tbn[2],
++            photon_smooth_tbn[2],
+             adjusted_light_levels
+@@ -570,7 +598,7 @@
+         float material_ao;
+         decode_normal_map(normal_map, normal_tangent, material_ao);
+ 
+-        normal = tbn * normal_tangent;
++        normal = photon_smooth_tbn * normal_tangent;
+@@ -609,7 +637,7 @@
+     float shadow_distance_fade = 0.0;
+     vec3 shadows = get_filtered_shadows(
+         position_scene,
+-        tbn[2],
++        photon_smooth_tbn[2],
+@@ -629,8 +657,8 @@
+               material,
+               position_scene,
+               normal,
+-              tbn[2],
+-              tbn[2],
++              photon_smooth_tbn[2],
++              photon_smooth_tbn[2],
+@@ -673,7 +701,7 @@
+             position_view,
+             world_pos,
+             normal,
+-            tbn[2],
++            photon_smooth_tbn[2],
+@@ -691,7 +719,7 @@
+             sss_depth,
+             layer_dist,
+             LoV,
+-            dot(tbn[2], direction_world),
++            dot(photon_smooth_tbn[2], direction_world),
+@@ -24,7 +24,11 @@
+ #endif
+ 
+ flat out uint material_mask;
+-flat out mat3 tbn;
++flat out mat3 tbn; // Keep the face frame flat for water projection and top/side classification.
++#if defined PROGRAM_GBUFFERS_WATER
++out vec3 photon_water_normal; // Whitecap's per-vertex tilt, smoothly interpolated for lighting.
++out vec3 photon_water_tangent; // Matching tangent for a stable smooth shading frame.
++#endif
+@@ -203,6 +207,8 @@
+     if (dot(position_scene, tbn[2]) > 0.0) {
+         tbn[2] = -tbn[2];
+     }
++    photon_water_normal = tbn[2];
++    photon_water_tangent = tbn[0];
