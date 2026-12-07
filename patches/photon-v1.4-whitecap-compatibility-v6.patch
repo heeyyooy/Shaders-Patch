@@ -1,41 +1,63 @@
 --- a/shaders/include/buffers.glsl
 +++ b/shaders/include/buffers.glsl
-@@ -46,4 +46,9 @@
- const bool colortex16Clear = true;
- const vec4 colortex16ClearColor = vec4(0.0, 0.0, 0.0, 0.0);
- #endif
-+
-+// Separate, cleared albedo target so Whitecap can wash colour without touching the packed G-buffer.
-+const int colortex17Format = RGBA16F;
-+const bool colortex17Clear = true;
-+const vec4 colortex17ClearColor = vec4(0.0, 0.0, 0.0, 0.0);
- */
+@@ -16,7 +16,11 @@
+ const int colortex12Format = RGB16F;         // full res    | clouds pixel age, apparent distance, indirect scattering (always)
+ const int colortex13Format = RGBA16F;        // full res    | rendered translucent layer (translucent -> c1)
+ const int colortex14Format = RG16F;          // quarter res | ambient occlusion history data (always)
++#ifdef LOD_MOD_ACTIVE
+ const int colortex15Format = R32F;           // full res    | LoD combined depth buffer (d1 -> c2)
++#else
++const int colortex15Format = RGBA16F;        // full res    | Whitecap washed terrain albedo (solid -> d4)
++#endif
+ 
+ const bool colortex0Clear  = true;
+ const bool colortex1Clear  = false;
+@@ -33,7 +37,12 @@
+ const bool colortex12Clear = false;
+ const bool colortex13Clear = true;
+ const bool colortex14Clear = false;
++#ifdef LOD_MOD_ACTIVE
+ const bool colortex15Clear = false;
++#else
++const bool colortex15Clear = true;
++const vec4 colortex15ClearColor = vec4(0.0, 0.0, 0.0, 0.0);
++#endif
+ 
+ const vec4 colortex0ClearColor = vec4(0.0, 0.0, 0.0, 0.0);
+ const vec4 colortex3ClearColor = vec4(0.0, 0.0, 0.0, 0.0);
 --- a/shaders/program/d4_deferred_shading.fsh
 +++ b/shaders/program/d4_deferred_shading.fsh
-@@ -46,6 +46,7 @@
+@@ -46,6 +46,11 @@
  
  uniform sampler2D colortex0; // skytextured output
  uniform sampler2D colortex1; // gbuffer 0
-+uniform sampler2D colortex17; // un-packed solid albedo, optionally washed by Whitecap
++#ifdef VOXY
++uniform sampler2D colortex16; // Whitecap albedo; Voxy water G-buffer is moved to colortex2
++#elif !defined LOD_MOD_ACTIVE
++uniform sampler2D colortex15; // Whitecap albedo; unused by packs without LOD mods
++#endif
  uniform sampler2D colortex2; // gbuffer 1
  uniform sampler2D colortex3; // OF damage overlay, armor glint
  uniform sampler2D colortex4; // sky map
-@@ -336,6 +337,12 @@
+@@ -336,6 +341,15 @@
          );
  
          vec3 albedo = vec3(data[0], data[1].x);
-+        // If the solid pass wrote an ordinary albedo target, it may contain Whitecap's beach wash.
-+        // The packed G-buffer remains untouched and continues to own material ID, normals and light data.
-+        vec4 whitecap_ground = texelFetch(colortex17, texel, 0);
-+        if (!is_lod && whitecap_ground.a > 0.5) {
-+            albedo = whitecap_ground.rgb;
-+        }
++#if defined VOXY
++        // colortex16 is the separate, ordinary albedo target. Voxy's LOD water G-buffer moved to colortex2.
++        vec4 whitecap_ground = texelFetch(colortex16, texel, 0);
++        if (!is_lod && whitecap_ground.a > 0.5) albedo = whitecap_ground.rgb;
++#elif !defined LOD_MOD_ACTIVE
++        // Without LOD mods, colortex15 is the spare full-resolution target used for washed albedo.
++        vec4 whitecap_ground = texelFetch(colortex15, texel, 0);
++        if (whitecap_ground.a > 0.5) albedo = whitecap_ground.rgb;
++#endif
          uint material_mask = uint(255.0 * data[1].y);
          vec3 flat_normal = decode_unit_vector(data[2]);
          vec2 light_levels = data[3];
 --- a/shaders/program/gbuffers_all_solid.fsh
 +++ b/shaders/program/gbuffers_all_solid.fsh
-@@ -11,21 +11,18 @@
+@@ -11,21 +11,44 @@
  
  #include "/include/global.glsl"
  
@@ -46,33 +68,92 @@
 -    location = 1
 -) out vec4 gbuffer_data_1; // detailed normal, specular map (optional)
 -
--/* RENDERTARGETS: 1 */
-+layout(location = 0) out vec4 whitecap_ground_color; // ordinary albedo target for Whitecap's beach wash
-+layout(location = 1) out vec4 gbuffer_data_0; // albedo, block ID, flat normal, light levels
-+layout(location = 2) out vec4 gbuffer_data_1; // detailed normal, specular map (optional)
-+
-+/* RENDERTARGETS: 17,1 */
- 
++#ifdef VOXY
++// Voxy owns colortex16 for its distant-water G-buffer. v6 moves that G-buffer to colortex2,
++// which is only consumed for LOD water pixels, leaving colortex16 for ordinary washed terrain albedo.
++layout(location = 0) out vec4 whitecap_ground_color;
++layout(location = 1) out vec4 gbuffer_data_0;
++layout(location = 2) out vec4 gbuffer_data_1;
++/* RENDERTARGETS: 16,1 */
++#ifdef NORMAL_MAPPING
++/* RENDERTARGETS: 16,1,2 */
++#endif
++#ifdef SPECULAR_MAPPING
++/* RENDERTARGETS: 16,1,2 */
++#endif
++#else
++#ifdef LOD_MOD_ACTIVE
++// Distant Horizons owns colortex15 as its combined depth. Do not let Whitecap treat packed data as a colour.
++layout(location = 0, index = 0) out vec4 gbuffer_data_0;
++layout(location = 1) out vec4 gbuffer_data_1;
+ /* RENDERTARGETS: 1 */
+-
  #ifdef NORMAL_MAPPING
--/* RENDERTARGETS: 1,2 */
-+/* RENDERTARGETS: 17,1,2 */
+ /* RENDERTARGETS: 1,2 */
+ #endif
+-
+ #ifdef SPECULAR_MAPPING
+ /* RENDERTARGETS: 1,2 */
++#endif
++#else
++// With no LOD mod, colortex15 is otherwise unused and can safely hold the washed albedo.
++layout(location = 0) out vec4 whitecap_ground_color;
++layout(location = 1) out vec4 gbuffer_data_0;
++layout(location = 2) out vec4 gbuffer_data_1;
++/* RENDERTARGETS: 15,1 */
++#ifdef NORMAL_MAPPING
++/* RENDERTARGETS: 15,1,2 */
++#endif
++#ifdef SPECULAR_MAPPING
++/* RENDERTARGETS: 15,1,2 */
++#endif
++#endif
  #endif
  
- #ifdef SPECULAR_MAPPING
--/* RENDERTARGETS: 1,2 */
-+/* RENDERTARGETS: 17,1,2 */
- #endif
-@@ -477,6 +474,10 @@
+ in vec2 uv;
+@@ -477,6 +500,11 @@
  #define material_mask new_material_mask
  #endif
  
-+    // Separate un-packed albedo target: Whitecap modifies this after hostMain().
-+    // Alpha marks pixels for which this solid pass wrote a valid albedo sample.
++#if defined VOXY || !defined LOD_MOD_ACTIVE
++    // Whitecap washes this ordinary RGBA output after hostMain(); packed G-buffer channels stay untouched.
 +    whitecap_ground_color = vec4(base_color.rgb, 1.0);
++#endif
 +
      gbuffer_data_0.x = pack_unorm_2x8(base_color.rg);
      gbuffer_data_0.y = pack_unorm_2x8(
          base_color.b,
+--- a/shaders/program/c1_blend_layers.fsh
++++ b/shaders/program/c1_blend_layers.fsh
+@@ -66,7 +66,7 @@
+ #endif
+ 
+ #ifdef VOXY
+-uniform sampler2D colortex16; // distant water gbuffer 0
++uniform sampler2D colortex2; // Voxy distant-water G-buffer (moved here to free colortex16 for Whitecap albedo)
+ #endif
+ 
+ uniform sampler2D depthtex0;
+@@ -337,7 +337,7 @@
+             // Unpack gbuffer data
+ 
+ #ifdef VOXY
+-            vec4 gbuffer_data = texelFetch(colortex16, texel, 0);
++            vec4 gbuffer_data = texelFetch(colortex2, texel, 0);
+             bool is_water = min_of(gbuffer_data) > eps;
+ #else
+             vec4 gbuffer_data = texelFetch(colortex1, texel, 0);
+--- a/shaders/program/voxy.json
++++ b/shaders/program/voxy.json
+@@ -15,7 +15,7 @@
+     ],
+     "translucentDrawBuffers": [
+         13,
+-        16
++        2
+     ],
+     "blending": {
+         -1 : "off",
 --- a/shaders/program/gbuffers_all_translucent.fsh
 +++ b/shaders/program/gbuffers_all_translucent.fsh
 @@ -13,10 +13,10 @@
@@ -98,14 +179,16 @@
 +in vec3 photon_water_normal;
 +in vec3 photon_water_tangent;
 +#endif
-@@ -409,7 +413,31 @@
+ 
+ #if defined PROGRAM_GBUFFERS_WATER
+ in vec2 atlas_tile_coord;
+@@ -409,7 +413,28 @@
      // Get material and normal
  
      Material material;
 -    vec3 normal = tbn[2];
-+
-+    // Whitecap tilts each water vertex. Keep Photon's flat face frame for water
-+    // projection/classification, but use its smoothly interpolated frame for shading.
++    // Keep Photon's flat face frame for water projection/classification, but shade with the
++    // smoothly interpolated Whitecap per-vertex normal and tangent.
 +    mat3 photon_smooth_tbn = tbn;
 +#ifdef PROGRAM_GBUFFERS_WATER
 +    vec3 smooth_normal = normalize(photon_water_normal);
@@ -122,16 +205,14 @@
 +    }
 +    float smooth_handedness = sign(dot(cross(smooth_normal, smooth_tangent), tbn[1]));
 +    if (abs(smooth_handedness) < 0.5) smooth_handedness = 1.0;
-+    vec3 smooth_bitangent
-+        = normalize(cross(smooth_normal, smooth_tangent)) * smooth_handedness;
++    vec3 smooth_bitangent = normalize(cross(smooth_normal, smooth_tangent)) * smooth_handedness;
 +    photon_smooth_tbn = mat3(smooth_tangent, smooth_bitangent, smooth_normal);
 +#endif
-+
 +    vec3 normal = photon_smooth_tbn[2];
      vec3 normal_tangent = vec3(0.0, 0.0, 1.0);
  
      bool is_water = material_mask == MATERIAL_WATER;
-@@ -487,7 +515,7 @@
+@@ -487,7 +512,7 @@
                  light_levels.y,
                  flowing_water
              );
@@ -140,7 +221,7 @@
          }
  #endif
  #endif
-@@ -551,7 +579,7 @@
+@@ -551,7 +576,7 @@
              fragment_color.rgb,
              material_mask,
              world_pos,
@@ -148,13 +229,17 @@
 +            photon_smooth_tbn[2],
              adjusted_light_levels
          );
-@@ -570,7 +598,7 @@
+ 
+@@ -570,7 +595,7 @@
          float material_ao;
          decode_normal_map(normal_map, normal_tangent, material_ao);
  
 -        normal = tbn * normal_tangent;
 +        normal = photon_smooth_tbn * normal_tangent;
-@@ -609,7 +637,7 @@
+ 
+         adjusted_light_levels *= mix(0.7, 1.0, material_ao);
+ 
+@@ -609,7 +634,7 @@
      float shadow_distance_fade = 0.0;
      vec3 shadows = get_filtered_shadows(
          position_scene,
@@ -163,7 +248,7 @@
          adjusted_light_levels.y,
          cloud_shadows,
          material.sss_amount,
-@@ -629,8 +657,8 @@
+@@ -629,8 +654,8 @@
                material,
                position_scene,
                normal,
@@ -174,7 +259,7 @@
                shadows,
                adjusted_light_levels,
                1.0,
-@@ -673,7 +701,7 @@
+@@ -673,7 +698,7 @@
              position_view,
              world_pos,
              normal,
@@ -183,7 +268,7 @@
              direction_world,
              direction_world * new_tbn,
              light_levels.y,
-@@ -691,7 +719,7 @@
+@@ -691,7 +716,7 @@
              sss_depth,
              layer_dist,
              LoV,
@@ -191,6 +276,7 @@
 +            dot(photon_smooth_tbn[2], direction_world),
              cloud_shadows
          );
+ 
 --- a/shaders/program/gbuffers_all_translucent.vsh
 +++ b/shaders/program/gbuffers_all_translucent.vsh
 @@ -24,7 +24,11 @@
@@ -198,16 +284,17 @@
  
  flat out uint material_mask;
 -flat out mat3 tbn;
-+flat out mat3 tbn; // Keep the face frame flat for water projection and top/side classification.
++flat out mat3 tbn; // Keep face frame flat for water projection and top/side classification.
 +#if defined PROGRAM_GBUFFERS_WATER
-+out vec3 photon_water_normal; // Whitecap's per-vertex tilt, smoothly interpolated for lighting.
-+out vec3 photon_water_tangent; // Matching tangent for a stable smooth shading frame.
++out vec3 photon_water_normal;
++out vec3 photon_water_tangent;
 +#endif
+ 
+ #if defined PROGRAM_GBUFFERS_WATER
+ out vec2 atlas_tile_coord;
 @@ -203,6 +207,8 @@
      if (dot(position_scene, tbn[2]) > 0.0) {
          tbn[2] = -tbn[2];
      }
 +    photon_water_normal = tbn[2];
 +    photon_water_tangent = tbn[0];
- 
- #if defined WORLD_OVERWORLD
