@@ -22,7 +22,7 @@ python tools/build_water_face_tbn_test.py Photon_v1.4_Whitecap_Compatibility_Fix
 
 The second command writes `photon_v1.4-patch.zip` in the current directory. An optional second argument can be supplied to choose a different output path.
 
-The builder is pinned to the v6 archive SHA-1 `87b98d309e8e55b046bf58dc627eb1868720986b`. It changes only:
+The compatibility builder is pinned to the official Photon v1.4 source archive. Its Voxy path preserves Photon/Voxy's original `colortex16` water G-buffer and keeps `colortex2` for normal/specular data. It shares the terrain albedo target using an alpha-zero marker and skips that marker where Voxy translucent depth is present. The compatibility build changes five shader files; the follow-up water-face patch changes only:
 
 - `shaders/program/gbuffers_all_translucent.fsh`
 
