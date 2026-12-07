@@ -1,22 +1,33 @@
 --- a/shaders/program/gbuffers_all_translucent.fsh
 +++ b/shaders/program/gbuffers_all_translucent.fsh
-@@ -13,9 +13,9 @@
+@@ -12,12 +12,12 @@
+ 
  #include "/include/global.glsl"
  
  #ifdef PROGRAM_GBUFFERS_WATER
 -layout(location = 0) out vec4 refraction_data;
 -layout(location = 1) out vec4 fragment_color;
+-
+-/* RENDERTARGETS: 3,13 */
 +layout(location = 0) out vec4 fragment_color;
 +layout(location = 1) out vec4 refraction_data;
- 
--/* RENDERTARGETS: 3,13 */
++
 +/* RENDERTARGETS: 13,3 */
  #else
  layout(location = 0) out vec4 fragment_color;
+ 
+ /* RENDERTARGETS: 13 */
 --- a/shaders/program/gbuffers_all_solid.fsh
 +++ b/shaders/program/gbuffers_all_solid.fsh
-@@
- layout(
+@@ -10,11 +10,9 @@
+ */
+ 
+ #include "/include/global.glsl"
+ 
+-layout(
 -    location = 0
-+    location = 0, index = 0
- ) out vec4 gbuffer_data_0; // albedo, block ID, flat normal, light levels
+-) out vec4 gbuffer_data_0; // albedo, block ID, flat normal, light levels
++layout(location = 0, index = 0) out vec4 gbuffer_data_0; // albedo, block ID, flat normal, light levels
+ layout(
+     location = 1
+ ) out vec4 gbuffer_data_1; // detailed normal, specular map (optional)
