@@ -177,8 +177,10 @@ PARALLAX_CALL_NEW_2 = (
 )
 
 
-def sha1_bytes(data: bytes) -> str:
-    return hashlib.sha1(data).hexdigest()
+def git_blob_sha1(data: bytes) -> str:
+    """Return Git's blob object ID for a file's exact bytes."""
+    header = f"blob {len(data)}\\0".encode("ascii")
+    return hashlib.sha1(header + data).hexdigest()
 
 
 def replace_once(source: str, old: str, new: str, label: str) -> str:
@@ -227,10 +229,10 @@ def patch_sources(files: dict[str, bytes]) -> dict[str, bytes]:
         raise ValueError(f"Steadfast 0.9.0 archive is missing required files: {missing}")
 
     for path, expected in EXPECTED_SHA1.items():
-        actual = sha1_bytes(files[path])
+        actual = git_blob_sha1(files[path])
         if actual != expected:
             raise ValueError(
-                f"{path} does not match the official Steadfast 0.9.0 source. "
+                f"{path} does not match the official Steadfast 0.9.0 source (Git blob SHA-1). "
                 f"Expected SHA-1 {expected}, got {actual}."
             )
 
