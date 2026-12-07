@@ -13,12 +13,15 @@
 +/* RENDERTARGETS: 13,3 */
  #else
  layout(location = 0) out vec4 fragment_color;
---- a/shaders/world0/gbuffers_terrain.fsh
-+++ b/shaders/world0/gbuffers_terrain.fsh
-@@ -1,5 +1,6 @@
- #version 400 compatibility
- #define WORLD_OVERWORLD
- #define PROGRAM_GBUFFERS_TERRAIN
- #define fsh
+--- a/shaders/program/gbuffers_all_solid.fsh
++++ b/shaders/program/gbuffers_all_solid.fsh
+@@ -10,6 +10,8 @@
+ */
+ 
+ #include "/include/global.glsl"
++
 +/* whitecap:foreign */
- #include "/program/gbuffers_all_solid.fsh"
+ 
+ layout(
+     location = 0
+ ) out vec4 gbuffer_data_0; // albedo, block ID, flat normal, light levels
