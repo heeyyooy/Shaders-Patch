@@ -179,7 +179,7 @@ PARALLAX_CALL_NEW_2 = (
 
 def git_blob_sha1(data: bytes) -> str:
     """Return Git's blob object ID for a file's exact bytes."""
-    header = f"blob {len(data)}\\0".encode("ascii")
+    header = f"blob {len(data)}\0".encode("ascii")
     return hashlib.sha1(header + data).hexdigest()
 
 
