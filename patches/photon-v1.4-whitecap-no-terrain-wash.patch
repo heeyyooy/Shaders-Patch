@@ -15,13 +15,8 @@
  layout(location = 0) out vec4 fragment_color;
 --- a/shaders/program/gbuffers_all_solid.fsh
 +++ b/shaders/program/gbuffers_all_solid.fsh
-@@ -10,6 +10,8 @@
- */
- 
- #include "/include/global.glsl"
-+
-+/* whitecap:foreign */
- 
+@@
  layout(
-     location = 0
+-    location = 0
++    location = 0, index = 0
  ) out vec4 gbuffer_data_0; // albedo, block ID, flat normal, light levels
