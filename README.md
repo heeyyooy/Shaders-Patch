@@ -10,7 +10,7 @@ The original runtime dump showed Whitecap injecting `whitecap_foam(refraction_da
 
 ### Why the first two terrain opt-out tests did not work
 
-The v1 test put `/* whitecap:foreign */` in the `world0/gbuffers_terrain.fsh` wrapper. The v2 test moved it into `program/gbuffers_all_solid.fsh`. Both attempts were wrong: in the actual Iris patching path, the raw source comments are not present in the string Whitecap receives. The user’s runtime dumps still contained the inserted `whitecap_wash(gbuffer_data_0)` call and the log still said `The shader pack's beaches carry the wash.`
+The v1 test put `/* whitecap:foreign */` in the `world0/gbuffers_terrain.fsh` wrapper. The v2 test moved it into `program/gbuffers_all_solid.fsh`. Neither attempt suppressed the hook. The runtime dump and Whitecap status line prove that `ForeignPatch.fragment()` still accepted the terrain fragment source and inserted `whitecap_wash(gbuffer_data_0)`. The precise reason the marker did not reach or match the source string checked by Whitecap is not established yet; do not assume that comments are always stripped.
 
 The latest v2 dump (provided by the user) confirms:
 - Iris really did load `Photon_v1.4_Whitecap_NoTerrainWash_Test_v2.zip`.
