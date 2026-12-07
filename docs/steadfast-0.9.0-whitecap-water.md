@@ -35,7 +35,7 @@ The builder verifies the input source hashes and patch anchors, writes a new ZIP
 Place the official `Steadfast-0.9.0.zip` in the working directory and run:
 
 ```bash
-python tools/build_steadfast_whitecap_water_fix.py
+python tools/build_steadfast_whitecap_water_fix.py Steadfast-0.9.0.zip
 ```
 
 The default output is `Steadfast-0.9.0-patch.zip`. An optional output path can be supplied as the second argument.
