@@ -19,21 +19,21 @@ from tools.build_smooth_water_interpolation import (
 LIT_VERTEX_FIXTURE = """#version 150 compatibility
 flat out uint perFace;
 void main() {
-    float3 worldNormal = FetchWorldNormal();
-    float3 worldTangent = FetchWorldTangent();
-    bool handedness = FetchTangentHandedness();
-    uint materialID = FetchMaterialID(worldNormal, currentRenderedItemId);
-    perFace = EncodePerFace(worldNormal, worldTangent, handedness, materialID);
+\tfloat3 worldNormal = FetchWorldNormal();
+\tfloat3 worldTangent = FetchWorldTangent();
+\tbool handedness = FetchTangentHandedness();
+\tuint materialID = FetchMaterialID(worldNormal, currentRenderedItemId);
+\tperFace = EncodePerFace(worldNormal, worldTangent, handedness, materialID);
 }
 """
 
 LIT_FRAGMENT_FIXTURE = """#version 150 compatibility
 flat in uint perFace;
 void main() {
-    uint materialID = DecodePerFaceMaterialID(perFace);
-    float3 worldNormal = DecodePerFaceWorldNormal(perFace);
+\tuint materialID = DecodePerFaceMaterialID(perFace);
+\tfloat3 worldNormal = DecodePerFaceWorldNormal(perFace);
 
-    float4 surfaceColor;
+\tfloat4 surfaceColor;
 }
 """
 
