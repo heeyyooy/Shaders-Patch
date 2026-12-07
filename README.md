@@ -20,7 +20,7 @@ The builder writes `Steadfast-0.9.0-patch.zip` by default. You can also pass an 
 python tools/build_steadfast_whitecap_water_fix.py Steadfast-0.9.0.zip custom-output.zip
 ```
 
-The builder verifies the exact source hashes for the three affected files and refuses to patch a different Steadfast revision. Only these files are changed:
+The builder verifies the Git blob SHA-1 values of the three affected files against the official 0.9.0 source commit. It refuses to patch a different Steadfast revision. Only these files are changed:
 
 - `shaders/program/world/lit.vsh`
 - `shaders/program/world/lit.fsh`
