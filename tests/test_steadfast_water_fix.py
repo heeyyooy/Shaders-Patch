@@ -28,6 +28,13 @@ from tools.build_steadfast_whitecap_water_fix import (
 
 
 class SteadfastWhitecapWaterTests(unittest.TestCase):
+    def test_git_blob_sha1_uses_git_object_header(self):
+        # Known Git object ID for an empty blob.
+        self.assertEqual(
+            git_blob_sha1(b""),
+            "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+        )
+
     def test_is_pinned_to_the_official_090_release_sources(self):
         self.assertEqual(LIT_VSH, "shaders/program/world/lit.vsh")
         self.assertEqual(LIT_FSH, "shaders/program/world/lit.fsh")
