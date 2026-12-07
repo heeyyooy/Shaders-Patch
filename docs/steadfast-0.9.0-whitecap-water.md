@@ -1,47 +1,45 @@
-# Steadfast 0.9.0 × Whitecap — smooth water-normal test
+# Steadfast 0.9.0 × Whitecap water-shading patch
 
 ## Target
 
 This patch targets the official Steadfast 0.9.0 shader pack.
 
-- Upstream repository: coderbot16/Steadfast
-- Exact release commit: 707bc7a1596ffe55edd8c72e0fadad62091247cf
-- Release date: 2026-10-24
-- Release page: https://modrinth.com/shader/steadfast-shaders/version/0.9.0
+- Upstream repository: [coderbot16/Steadfast](https://github.com/coderbot16/Steadfast)
+- Source commit: `707bc7a1596ffe55edd8c72e0fadad62091247cf`
+- Release page: [Steadfast 0.9.0](https://modrinth.com/shader/steadfast-shaders/version/0.9.0)
 
-The builder is pinned to the exact SHA-1 hashes of the three source files copied into the 0.9.0 ZIP by upstream build.sh. It refuses to modify a different shader-pack revision.
+The builder checks the SHA-1 hashes of the three source files copied into the 0.9.0 archive. It stops rather than patching an unrecognized revision.
 
-## Diagnosis
+## Issue and patch design
 
-Steadfast's common world vertex shader reads worldNormal and packs it into flat out uint perFace. The packed value is decoded in lit.fsh and passed to TranslucentLighting. Whitecap changes the water vertex normal before Steadfast reads it. Because perFace is flat-qualified, each triangle receives one provoking vertex's wave-tilted normal instead of a smoothly interpolated normal. Steadfast then constructs its water TBN from this face normal, so the water-wave frame can change abruptly between adjacent triangles.
+Whitecap tilts water vertex normals before Steadfast encodes its `perFace` value. Because `perFace` is flat-qualified, adjacent triangles can receive different provoking-vertex normals. The resulting water-shading frame can change abruptly across the mesh.
 
-## Patch design
+The patch separates the stable face frame from the smooth Whitecap normal:
 
-1. Stable face frame: for top water faces only, perFace stores an axis-aligned up normal and a snapped horizontal tangent. The patch reuses Steadfast's existing at_midBlock.y < -23.0 top-water-face threshold.
-2. Smooth Whitecap normal: lit.vsh additionally exports the fetched normal as a smoothly interpolated varying. lit.fsh forwards it to TranslucentLighting.
-3. Water shading: TranslucentLighting uses the flat face normal for top/side and parallax classification, but builds the water TBN from the smoothly interpolated Whitecap normal. Steadfast's existing procedural water-normal function remains enabled.
+1. Top water faces use an axis-aligned face normal and a block-aligned tangent in the flat `perFace` data.
+2. The vertex shader exports the Whitecap normal as a smoothly interpolated varying.
+3. Water shading builds its TBN from that smooth normal while retaining the stable face normal for top/side and parallax classification.
 
-The patch does not disable Whitecap shaderPackShading, Whitecap geometric water displacement or foam, or Steadfast's procedural waves, refraction, reflections, parallax, or water absorption. Non-water perFace encoding is left unchanged.
+The patch does not disable Whitecap `shaderPackShading`, geometric water displacement, or foam. Steadfast's procedural water waves, refraction, reflections, parallax, and water absorption remain enabled.
 
-## Files changed in the generated ZIP
+## Files changed in the generated archive
 
-- shaders/program/world/lit.vsh
-- shaders/program/world/lit.fsh
-- shaders/environment/lighting/translucent.slang
+- `shaders/program/world/lit.vsh`
+- `shaders/program/world/lit.fsh`
+- `shaders/environment/lighting/translucent.slang`
 
-The builder verifies the input source hashes, checks all patch anchors, writes a new ZIP, runs the ZIP CRC check, and confirms that exactly these three files changed.
+The builder verifies the input source hashes and patch anchors, writes a new ZIP, checks ZIP CRC integrity, and confirms that exactly these three files changed.
 
-## Build the test ZIP
+## Build
 
-Place the official Steadfast-0.9.0.zip in the working directory and run:
+Place the official `Steadfast-0.9.0.zip` in the working directory and run:
 
-    python tools/build_steadfast_whitecap_water_fix.py Steadfast-0.9.0.zip Steadfast-0.9.0-Whitecap-Smooth-Water.zip
+```bash
+python tools/build_steadfast_whitecap_water_fix.py
+```
 
-If the source files in the ZIP do not match the official 0.9.0 build, the script stops instead of making a speculative patch.
+The default output is `Steadfast-0.9.0-patch.zip`. An optional output path can be supplied as the second argument.
 
 ## Validation status
 
-- Upstream source paths and source-file SHA-1 values verified against the 0.9.0 release commit.
-- Builder and regression tests added to this branch.
-- The original binary Steadfast-0.9.0.zip was not available in the working files for this task, so a patched archive has not yet been produced here.
-- Live Iris GLSL compilation and in-game appearance are not verified. Treat this branch as a test candidate until installed and checked in Minecraft.
+The source revision and builder checks are pinned to Steadfast 0.9.0. Regression tests are included, but a patched ZIP has not been generated here, and live Iris compilation and in-game appearance remain unverified. Treat this as a test candidate until it has been built and checked in Minecraft.
