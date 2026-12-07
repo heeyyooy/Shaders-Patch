@@ -2,72 +2,38 @@
 
 **Reported setup:** Minecraft 1.21.1 / NeoForge, Photon v1.4, Whitecap 2.4.2, Iris 1.8.14-beta.1, Sodium 0.8.13, Voxy.
 
-## Runtime result: NoTerrainWash test v1
+## Runtime results so far
 
-The user provided `whitecap-debug(2).zip`, and its `latest.log` confirms that Iris selected:
+### Water output remap
 
-```
-Photon_v1.4_Whitecap_NoTerrainWash_Test.zip
-```
+The original runtime dump showed Whitecap injecting `whitecap_foam(refraction_data)`, while Photon stores encoded water-normal/refraction information in `refraction_data`. The output remap changes the declarations and `RENDERTARGETS` so Whitecap calls `whitecap_foam(fragment_color)`. A later dump confirmed that change, but the shoreline artifact remained. This remap alone is not the complete fix.
 
-However, the generated terrain fragment shader still contained:
+### Why the first two terrain opt-out tests did not work
 
-```glsl
-whitecap_wash(gbuffer_data_0);
-```
+The v1 test put `/* whitecap:foreign */` in the `world0/gbuffers_terrain.fsh` wrapper. The v2 test moved it into `program/gbuffers_all_solid.fsh`. Both attempts were wrong: in the actual Iris patching path, the raw source comments are not present in the string Whitecap receives. The user’s runtime dumps still contained the inserted `whitecap_wash(gbuffer_data_0)` call and the log still said `The shader pack's beaches carry the wash.`
 
-The log also said:
+The latest v2 dump (provided by the user) confirms:
+- Iris really did load `Photon_v1.4_Whitecap_NoTerrainWash_Test_v2.zip`.
+- `whitecap_wash(gbuffer_data_0)` was still inserted.
+- Whitecap still logged that the beaches carry the wash.
 
-```
-[Whitecap] The shader pack's beaches carry the wash.
-```
+Therefore those earlier tests did not disable the terrain hook and cannot be used to rule out the terrain path.
 
-Therefore the first NoTerrainWash test had **not disabled** Whitecap's terrain wash. Its marker had been inserted into `shaders/world0/gbuffers_terrain.fsh`, which is only a wrapper around the actual program source. The Whitecap Iris hook receives the shared program source with `main()`, and its `ForeignPatch.fragment()` checks that exact source string for the marker before inserting the wash.
+### Whitecap 2.4.2 matcher, confirmed from its class bytecode
 
-## Corrected diagnostic build v2
+The supplied Whitecap JAR contains `ForeignPatch.colorOutput()`. Its first regular expression (`OUT0`) matches:
 
-The marker must be placed in:
-
-`shaders/program/gbuffers_all_solid.fsh`
-
-This is the actual shared fragment program that declares `gbuffer_data_0` and contains the host `main()` that Whitecap patches. Whitecap's bytecode confirms:
-
-- `IrisWaves.ground()` passes the program fragment source to `ForeignGlsl.groundFragment()`.
-- `ForeignGlsl.groundFragment()` calls `ForeignPatch.fragment()`.
-- `ForeignPatch.fragment()` returns `null` immediately when its input contains `/* whitecap:foreign */`.
-- `IrisWaves.ground()` returns the unmodified program map if either the ground vertex or fragment patch is null.
-
-So a marker in the actual `gbuffers_all_solid.fsh` should prevent both terrain vertex and fragment wash integration for the terrain program.
-
-A new diagnostic archive is built from the official Photon v1.4 ZIP and contains:
-
-1. The existing water output remap, keeping Whitecap foam away from Photon's refraction payload.
-2. The opt-out marker in `shaders/program/gbuffers_all_solid.fsh`, before its output declarations and `main()`.
-
-Water vertex displacement and water foam remain enabled. Photon shadow settings are unchanged. Only the terrain/beach wash integration is intentionally skipped.
-
-Build:
-
-```bash
-python tools/build_no_terrain_wash_test.py Photon_v1.4.zip Photon_v1.4_Whitecap_NoTerrainWash_Test_v2.zip
+```regex
+layout\s*\(\s*location\s*=\s*0\s*\)\s*out\s+(?:highp\s+|mediump\s+|lowp\s+)?vec4\s+(\w+)\s*;
 ```
 
-The user should then provide a fresh dump from that exact ZIP. Expected runtime evidence:
+If that does not match, it falls back to:
 
-- `latest.log` says `Using shaderpack: Photon_v1.4_Whitecap_NoTerrainWash_Test_v2.zip`.
-- Whitecap log says the shader pack's terrain is not shaped the way Whitecap expects / no wash on its beaches.
-- `The_shader_pack_s_terrain.frag` does **not** contain the final `whitecap_wash(gbuffer_data_0);` call.
-- `The_shader_pack_s_water.frag` still contains `whitecap_foam(fragment_color);`.
+```regex
+(?m)^\s*out\s+(?:highp\s+|mediump\s+|lowp\s+)?vec4\s+(\w+)\s*;
+```
 
-If these conditions hold and bands remain, then the terrain wash is not the source of the bands; next isolate the water foam shader path and the water vertex displacement path separately.
-
-## Water output remap
-
-The original water dump showed Whitecap injecting `whitecap_foam(refraction_data)`, while Photon uses that output to carry encoded water-normal/refraction information. The water output remap changes this to `whitecap_foam(fragment_color)`. A later dump confirmed that generated GLSL change, but the user reported that the shoreline bands remained. This remap alone is not the complete fix.
-
-## Packed terrain G-buffer
-
-Photon v1.4's `gbuffer_data_0` is a packed data output, not a regular RGBA colour buffer:
+Photon's `gbuffer_data_0` is a packed output, not a regular RGBA colour:
 
 ```glsl
 gbuffer_data_0.x = pack_unorm_2x8(base_color.rg);
@@ -76,20 +42,65 @@ gbuffer_data_0.z = pack_unorm_2x8(encode_unit_vector(tbn[2]));
 gbuffer_data_0.w = pack_unorm_2x8(adjusted_light_levels);
 ```
 
-Whitecap's wash routine treats the supplied vec4 as an ordinary colour and modifies `c.rgb`. This remains a credible compatibility flaw, but the earlier terrain test did not actually disable it.
+Whitecap's wash routine treats the selected output as ordinary RGB and modifies it. The G-buffer path is a concrete compatibility concern, but still needs to be isolated correctly in-game.
 
-## Previous colour-shadow test
+## Diagnostic build v3
 
-The NoShadowColor diagnostic did not remove the bands, as reported by the user. It is not the preferred next test.
+The previous comment-marker approach is replaced with an output-declaration form that is semantically equivalent for OpenGL fragment output routing but does not match either Whitecap colour-output regex:
 
-## Repository tools
+```glsl
+layout(location = 0, index = 0) out vec4 gbuffer_data_0;
+```
+
+The fragment output remains at `location = 0`, `index = 0`, and remains a `vec4`; the change only makes the declaration invisible to Whitecap's overly narrow colour-output matcher. If Iris preserves this layout qualifier in the transformed source, `ForeignPatch.colorOutput()` returns null, `groundFragment()` returns null, and `IrisWaves.ground()` returns the original shader source map without adding the wash hook.
+
+The builder changes only two Photon files from the clean official v1.4 archive:
+
+1. `shaders/program/gbuffers_all_translucent.fsh` — route Whitecap water foam to `fragment_color` and preserve the original attachments.
+2. `shaders/program/gbuffers_all_solid.fsh` — add explicit `index = 0` to the packed terrain output so Whitecap does not mistake it for a normal colour output.
+
+No marker comment or shadow-setting changes are used. Water displacement and water foam source remain enabled. The diagnostic trade-off is that Whitecap will refuse its terrain wash integration; this test is solely to isolate the colored shoreline artifact.
+
+Build from the clean official Photon v1.4 archive:
+
+```bash
+python tools/build_no_terrain_wash_test.py Photon_v1.4.zip Photon_v1.4_Whitecap_NoTerrainWash_Test_v3.zip
+```
+
+The builder is pinned to official Photon v1.4 SHA-1:
+
+`96c7730f5891a42e39bbf1f0f5a98fa99628a7fe`
+
+The user should test `Photon_v1.4_Whitecap_NoTerrainWash_Test_v3.zip` and send a fresh `whitecap-debug` directory together with `logs/latest.log`.
+
+### Expected successful opt-out in the next runtime dump
+
+- The transformed terrain fragment declaration should still show `layout(location = 0, index = 0) out vec4 gbuffer_data_0;`.
+- The terrain shader must **not** contain the final call `whitecap_wash(gbuffer_data_0);`.
+- Whitecap log should say: `The shader pack's terrain is not shaped the way this Whitecap knows: no wash on its beaches.`
+- Water fragment should still contain `whitecap_foam(fragment_color);`.
+
+If the declaration loses `index = 0` during Iris transformation, Whitecap may still find the output and inject the wash. In that case the diagnostic should be revised; do not conclude anything about the cause of the bands from an inactive test.
+
+## Verification script
+
+After collecting a fresh runtime dump:
+
+```bash
+python tools/check_debug_hooks.py whitecap-debug.zip
+```
+
+It checks the selected shaderpack, transformed terrain declaration, final wash call, Whitecap status line, and water foam output target.
+
+## Repository files
 
 - `patches/photon-v1.4-whitecap.patch` — water output mapping patch.
-- `patches/photon-v1.4-whitecap-no-terrain-wash.patch` — corrected terrain opt-out diff.
-- `tools/apply_patch.py` — safe, hash-pinned water patch builder.
-- `tools/build_no_terrain_wash_test.py` — corrected diagnostic terrain opt-out builder.
-- `tools/build_no_shadow_color_test.py` — earlier colour-shadow test.
-- `tools/check_debug_dump.py` — checks the water foam target.
-- `tools/check_debug_hooks.py` — checks the terrain and water hooks in a runtime dump.
+- `patches/photon-v1.4-whitecap-no-terrain-wash.patch` — updated no-terrain-wash diff (v3 output qualifier strategy).
+- `tools/apply_patch.py` — safe water patch builder.
+- `tools/build_no_terrain_wash_test.py` — v3 terrain isolation builder.
+- `tools/build_no_shadow_color_test.py` — earlier colour-shadow diagnostic.
+- `tools/check_debug_dump.py` — water foam target check.
+- `tools/check_debug_hooks.py` — terrain opt-out and water hook runtime verification.
+- `tests/test_patch.py` — structural tests, including Whitecap's output matcher.
 
-Do not treat any diagnostic ZIP as a confirmed final fix until the relevant runtime dump and in-game result agree.
+A diagnostic is not a final fix until the generated runtime source and in-game result are both verified.
