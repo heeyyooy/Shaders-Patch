@@ -11,7 +11,7 @@ A Whitecap water-shading compatibility patch for the official Steadfast 0.9.0 sh
 Place the unmodified official `Steadfast-0.9.0.zip` in the working directory, then run:
 
 ```bash
-python tools/build_steadfast_whitecap_water_fix.py
+python tools/build_steadfast_whitecap_water_fix.py Steadfast-0.9.0.zip
 ```
 
 The builder writes `Steadfast-0.9.0-patch.zip` by default. You can also pass an explicit output path:
