@@ -1,7 +1,11 @@
 import unittest
 
 from tools.build_water_face_tbn_test import (
-    EXPECTED_V6_SHA1,
+    BASE_REQUIRED_MARKERS,
+    V6_REQUIRED_FILES,
+    VOXY_DRAWS_EXPECTED,
+    VOXY_READ_EXPECTED,
+    validate_v6_compatibility_sources,
     FACE_TBN_ANCHOR,
     FACE_TBN_INSERT,
     REPLACEMENTS,
@@ -11,8 +15,21 @@ from tools.build_water_face_tbn_test import (
 
 
 class WaterFaceTbnTests(unittest.TestCase):
-    def test_is_pinned_to_the_working_v6_archive(self):
-        self.assertEqual(EXPECTED_V6_SHA1, "87b98d309e8e55b046bf58dc627eb1868720986b")
+    def test_requires_the_corrected_v6_voxy_safe_render_target_layout(self):
+        self.assertIn("16", VOXY_DRAWS_EXPECTED)
+        self.assertIn("colortex16", VOXY_READ_EXPECTED)
+        self.assertIn("shaders/program/c1_blend_layers.fsh", V6_REQUIRED_FILES)
+        self.assertIn("shaders/program/voxy.json", V6_REQUIRED_FILES)
+
+    def test_validates_all_corrected_v6_markers(self):
+        source_texts = {
+            path: "\\n".join(markers)
+            for path, markers in BASE_REQUIRED_MARKERS.items()
+        }
+        validate_v6_compatibility_sources(source_texts)
+        source_texts["shaders/program/voxy.json"] = '"translucentDrawBuffers": [13, 2]'
+        with self.assertRaises(ValueError):
+            validate_v6_compatibility_sources(source_texts)
 
     def test_targets_only_the_translucent_water_fragment(self):
         self.assertEqual(WATER_FRAGMENT, "shaders/program/gbuffers_all_translucent.fsh")
