@@ -135,7 +135,13 @@ def build(source_zip: Path, destination_zip: Path) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input_zip", type=Path, help="Exact working Photon/Whitecap v6 ZIP")
-    parser.add_argument(\n        "output_zip",\n        nargs="?",\n        type=Path,\n        default=Path("photon_v1.4-patch.zip"),\n        help="Output ZIP (default: photon_v1.4-patch.zip)",\n    )
+    parser.add_argument(
+        "output_zip",
+        nargs="?",
+        type=Path,
+        default=Path("photon_v1.4-patch.zip"),
+        help="Output ZIP (default: photon_v1.4-patch.zip)",
+    )
     args = parser.parse_args()
     try:
         build(args.input_zip, args.output_zip)
