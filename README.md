@@ -1,12 +1,12 @@
 # Photon v1.4 × Whitecap 2.4.2 — compatibility investigation
 
-**Target setup reported:** Minecraft 1.21.1 / NeoForge, Photon v1.4, Whitecap 2.4.2, Iris 1.8.14-beta.1, Sodium 0.8.13. Voxy is also present.
+**Reported runtime:** Minecraft 1.21.1 / NeoForge, Photon v1.4, Whitecap 2.4.2, Iris 1.8.14-beta.1, Sodium 0.8.13. Voxy is also present.
 
-## What the two runtime dumps establish
+## Confirmed findings from the user's shader dumps and Photon source
 
-### Original dump
+### 1. Water fragment output
 
-The first supplied dump had:
+The original runtime dump showed Whitecap injecting:
 
 ```glsl
 layout(location = 0) out vec4 refraction_data;
@@ -15,68 +15,64 @@ layout(location = 1) out vec4 fragment_color;
 whitecap_foam(refraction_data);
 ```
 
-Photon's water shader writes packed normal/refraction information into `refraction_data.xy/zw`, so Whitecap was blending foam into the data buffer rather than the visible water colour.
+Photon's water shader stores packed water-normal/refraction information in `refraction_data.xy/zw`. Whitecap was blending foam into that payload, not the visible water colour.
 
-### Patched dump
+The first water output remap changes the declarations and `RENDERTARGETS` mapping so Whitecap calls `whitecap_foam(fragment_color)`. The user's subsequent shader dump confirms that this change reached the generated shader. However, the user reports that the shoreline bands remained. The output remap is necessary to avoid corrupting the water refraction payload, but it is **not the complete shoreline fix**.
 
-The newer supplied dump now has:
+### 2. Terrain G-buffer output — second confirmed mismatch
+
+The supplied `The_shader_pack_s_terrain.frag` shows Whitecap injecting:
 
 ```glsl
-layout(location = 0) out vec4 fragment_color;
-layout(location = 1) out vec4 refraction_data;
-// ...
-whitecap_foam(fragment_color);
+void main() {
+    whitecap_hostMain();
+    whitecap_wash(gbuffer_data_0);
+}
 ```
 
-This confirms that the first output-remap patch changed the generated GLSL as intended. **The user reports that the shoreline bands remain**, so that remap alone is not a complete fix. Do not describe the first patch as a confirmed solution.
+Photon v1.4's `shaders/program/gbuffers_all_solid.fsh` declares `gbuffer_data_0` as its location-0 output and explicitly documents it as packed data:
 
-The newer debug archive did not include `latest.log`, so the selected shaderpack name could not be independently confirmed from the log. The changed fragment output and call target are, however, visible in the supplied shader dump.
+```glsl
+layout(location = 0) out vec4 gbuffer_data_0; // albedo, block ID, flat normal, light levels
+```
 
-## Next hypothesis: Photon coloured-shadow path
+It packs albedo, material ID, normals, and light levels into the four channels (using `pack_unorm_2x8`). This is **not a normal RGBA colour buffer**. Yet Whitecap's generic terrain wash function treats the output argument as ordinary RGB and modifies `c.rgb`. That means the injected wash can overwrite packed material, normal, and light data. The resulting corrupted G-buffer is consistent with the magenta/green bands visible on the sand.
 
-Photon v1.4 enables `SHADOW_COLOR` by default in `shaders/settings.glsl`. Its High and Ultra profiles also enable it in `shaders/shaders.properties`.
+This explains why the earlier water-output remap and the `SHADOW_COLOR` diagnostic did not remove the shoreline bands.
 
-Photon has a reported shoreline artifact with third-party water waves when `SHADOW_COLOR` is enabled. In Photon issue [#380](https://github.com/sixthsurge/photon/issues/380), the reporter found that shoreline flicker with Physics Mod waves disappeared after turning `SHADOW_COLOR` off. A commenter suspected the coloured-shadow water texture sampling path in `shaders/program/shadow.fsh`, but did not establish the root cause conclusively.
+## Current diagnostic build
 
-That report is not the same setup: it involved Minecraft 1.21.8, Iris 1.9.1, Physics Mod and an AMD GPU. It is therefore a **testable hypothesis**, not proof that Whitecap on the user's NeoForge/Iris setup has the same bug.
+`Photon_v1.4_Whitecap_NoTerrainWash_Test.zip` makes two isolated changes from a clean official Photon v1.4 archive:
 
-## Diagnostic build
+1. Keeps the water output remap, so water foam targets `fragment_color` and the refraction payload remains in `colortex3`.
+2. Adds Whitecap's documented opt-out marker `/* whitecap:foreign */` only to `shaders/world0/gbuffers_terrain.fsh`. Whitecap then skips its generic terrain fragment wash for Overworld terrain, avoiding writes into Photon’s packed `gbuffer_data_0`.
 
-A separate test build keeps the Whitecap output remap and forcibly disables:
+It does **not** disable Photon shadows or alter the water vertex patch. Water waves and Whitecap foam on the water remain enabled. The trade-off is that the wash/foam painted over the sand is temporarily disabled in the Overworld. This ZIP is a diagnostic isolation build, not yet a full implementation of packed-G-buffer-aware terrain wash.
 
-- `SHADOW_COLOR`
-- `AIR_FOG_COLORED_LIGHT_SHAFTS`
-
-The second option is also disabled to avoid a separate Photon compile failure reported in issue #380 when coloured light shafts remain enabled while coloured shadows are off.
-
-Build from the clean official Photon v1.4 archive:
+Build from the clean official Photon v1.4 ZIP:
 
 ```bash
-python tools/build_no_shadow_color_test.py Photon_v1.4.zip Photon_v1.4_Whitecap_NoShadowColor_Test.zip
+python tools/build_no_terrain_wash_test.py Photon_v1.4.zip Photon_v1.4_Whitecap_NoTerrainWash_Test.zip
 ```
 
-This build is diagnostic only. It also removes Photon coloured shadows and coloured light shafts, so those two visual features will be unavailable during the test.
+The builder refuses unrecognized Photon archives and verifies the output ZIP.
 
-## Interpretation
+## Test interpretation
 
-- **Bands disappear:** strong evidence that the remaining artifact is in or triggered by Photon’s coloured-shadow path. The next patch should isolate/adjust that path rather than changing the Whitecap foam output again.
-- **Bands remain:** coloured shadows are not sufficient to explain the artifact; continue by isolating Whitecap foam texture sampling, foam varyings, and the water vertex/shadow pass.
+- **Bands disappear:** confirms the terrain wash injection into Photon’s packed G-buffer was responsible. A complete fix would need a Photon-aware wash function that decodes the packed albedo, applies the wash to albedo only, then repacks material ID, normal and light values unchanged.
+- **Bands remain:** the terrain wash is not the only source; next isolate the water vertex displacement and water refraction paths separately.
 
-## Existing patch
+## Previous colour-shadow test
 
-The first output-remap patch and its safe version-pinned builder remain available:
+The NoShadowColor diagnostic did not remove the bands, as reported by the user. It is not the preferred next test.
 
-- `patches/photon-v1.4-whitecap.patch`
-- `tools/apply_patch.py`
+## Files
 
-The diagnostic build is created separately by:
+- `patches/photon-v1.4-whitecap.patch` — water output mapping patch.
+- `tools/apply_patch.py` — safe, hash-pinned original patch builder.
+- `tools/check_debug_dump.py` — verifies the actual Whitecap water foam output target.
+- `tools/build_no_terrain_wash_test.py` — builds the terrain-wash isolation test.
+- `tools/build_no_shadow_color_test.py` — earlier colour-shadow diagnostic.
+- `tests/test_patch.py` — initial structural tests.
 
-- `tools/build_no_shadow_color_test.py`
-
-A source dump can be checked using:
-
-```bash
-python tools/check_debug_dump.py whitecap-debug.zip
-```
-
-Static GLSL checks do not replace the in-game test.
+Static source inspection identifies a concrete invalid G-buffer write, but the latest diagnostic still needs an in-game result.
