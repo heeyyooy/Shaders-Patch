@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a diagnostic Photon v1.4 archive that disables Whitecap's Overworld terrain wash hook at its actual program source."""
+"""Build a diagnostic Photon v1.4 archive that prevents Whitecap 2.4.2 from matching the packed terrain G-buffer as a colour output."""
 
 from __future__ import annotations
 
@@ -11,7 +11,8 @@ from pathlib import Path
 
 EXPECTED_SHA1 = "96c7730f5891a42e39bbf1f0f5a98fa99628a7fe"
 WATER_SHADER = "shaders/program/gbuffers_all_translucent.fsh"
-TERRAIN_PROGRAM = "shaders/program/gbuffers_all_solid.fsh"
+TERRAIN_SHADER = "shaders/program/gbuffers_all_solid.fsh"
+
 OLD_WATER = """#ifdef PROGRAM_GBUFFERS_WATER
 layout(location = 0) out vec4 refraction_data;
 layout(location = 1) out vec4 fragment_color;
@@ -24,8 +25,13 @@ layout(location = 1) out vec4 refraction_data;
 
 /* RENDERTARGETS: 13,3 */
 #else"""
-MARKER = "/* whitecap:foreign */"
-INCLUDE_ANCHOR = '#include "/include/global.glsl"\n'
+
+OLD_TERRAIN_OUTPUT = """layout(
+    location = 0
+) out vec4 gbuffer_data_0; // albedo, block ID, flat normal, light levels"""
+NEW_TERRAIN_OUTPUT = """layout(
+    location = 0, index = 0
+) out vec4 gbuffer_data_0; // albedo, block ID, flat normal, light levels"""
 
 
 def sha1_file(path: Path) -> str:
@@ -50,21 +56,15 @@ def build(source: Path, destination: Path) -> None:
 
     with zipfile.ZipFile(source, "r") as src:
         water = src.read(WATER_SHADER).decode("utf-8")
-        terrain = src.read(TERRAIN_PROGRAM).decode("utf-8")
+        terrain = src.read(TERRAIN_SHADER).decode("utf-8")
 
         if water.count(OLD_WATER) != 1:
             raise ValueError("Photon water shader does not match the expected clean v1.4 layout.")
-        if MARKER in terrain:
-            raise ValueError("Whitecap marker is already present in the terrain program.")
-        if terrain.count(INCLUDE_ANCHOR) != 1 or "void main()" not in terrain:
-            raise ValueError("Photon terrain program does not match the expected v1.4 structure.")
+        if terrain.count(OLD_TERRAIN_OUTPUT) != 1:
+            raise ValueError("Photon solid terrain output does not match the expected clean v1.4 layout.")
 
         patched_water = water.replace(OLD_WATER, NEW_WATER, 1)
-        # Whitecap's Iris hook receives the shared program source containing main(),
-        # not the world0 wrapper which only includes this file.
-        patched_terrain = terrain.replace(
-            INCLUDE_ANCHOR, INCLUDE_ANCHOR + "\n" + MARKER + "\n", 1
-        )
+        patched_terrain = terrain.replace(OLD_TERRAIN_OUTPUT, NEW_TERRAIN_OUTPUT, 1)
 
         destination.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as dst:
@@ -73,7 +73,7 @@ def build(source: Path, destination: Path) -> None:
                     dst.writestr(info, b"")
                 elif info.filename == WATER_SHADER:
                     dst.writestr(info, patched_water.encode("utf-8"))
-                elif info.filename == TERRAIN_PROGRAM:
+                elif info.filename == TERRAIN_SHADER:
                     dst.writestr(info, patched_terrain.encode("utf-8"))
                 else:
                     dst.writestr(info, src.read(info.filename))
@@ -83,15 +83,20 @@ def build(source: Path, destination: Path) -> None:
             destination.unlink(missing_ok=True)
             raise RuntimeError("Output ZIP CRC validation failed.")
         final_water = result.read(WATER_SHADER).decode("utf-8")
-        final_terrain = result.read(TERRAIN_PROGRAM).decode("utf-8")
-        if NEW_WATER not in final_water or OLD_WATER in final_water or MARKER not in final_terrain:
+        final_terrain = result.read(TERRAIN_SHADER).decode("utf-8")
+        if NEW_WATER not in final_water or OLD_WATER in final_water:
             destination.unlink(missing_ok=True)
-            raise RuntimeError("Post-write verification failed.")
+            raise RuntimeError("Water output remap verification failed.")
+        if NEW_TERRAIN_OUTPUT not in final_terrain or OLD_TERRAIN_OUTPUT in final_terrain:
+            destination.unlink(missing_ok=True)
+            raise RuntimeError("Terrain output qualifier verification failed.")
 
     print(f"Diagnostic archive written to: {destination}")
-    print(f"Changed: {WATER_SHADER} and {TERRAIN_PROGRAM}.")
-    print("The marker is placed in the shared terrain program source consumed by Whitecap.")
-    print("Photon shadow settings and water displacement/foam hooks are unchanged.")
+    print("Changed only:")
+    print(f"- {WATER_SHADER}: Whitecap foam is routed to fragment_color.")
+    print(f"- {TERRAIN_SHADER}: explicit index=0 prevents Whitecap's location-0 colour-output matcher.")
+    print("The output remains at location 0, index 0; Photon render-target routing is unchanged.")
+    print("Photon shadows, water displacement, water foam source, and other shader files are unchanged.")
 
 
 def main() -> int:
