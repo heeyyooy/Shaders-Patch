@@ -4,6 +4,7 @@ from tools.build_steadfast_whitecap_water_fix import (
     EXPECTED_SHA1,
     LIT_FSH,
     LIT_VSH,
+    LIT_VOXY_FSH,
     TRANSLUCENT_SLANG,
     PARALLAX_CALL_NEW_1,
     PARALLAX_CALL_NEW_2,
@@ -23,7 +24,10 @@ from tools.build_steadfast_whitecap_water_fix import (
     TRANSLUCENT_CALL_ANCHOR,
     patch_lit_vsh,
     patch_lit_fsh,
+    patch_lit_voxy_fsh,
     patch_translucent_slang,
+    VOXY_TRANSLUCENT_CALL_ANCHOR,
+    VOXY_TRANSLUCENT_CALL_INSERT,
     git_blob_sha1,
 )
 
@@ -43,7 +47,8 @@ class SteadfastWhitecapWaterTests(unittest.TestCase):
             TRANSLUCENT_SLANG,
             "shaders/environment/lighting/translucent.slang",
         )
-        self.assertEqual(len(EXPECTED_SHA1), 3)
+        self.assertEqual(LIT_VOXY_FSH, "shaders/program/world/lit_voxy.fsh")
+        self.assertEqual(len(EXPECTED_SHA1), 4)
         self.assertEqual(
             EXPECTED_SHA1[LIT_VSH],
             "1cc30aa2a7261277b3d584fa5aeb98eadaa85e5e",
@@ -79,6 +84,15 @@ class SteadfastWhitecapWaterTests(unittest.TestCase):
             patched,
         )
         self.assertNotIn("WATER_DISPLACEMENT", PER_FACE_INSERT)
+
+    def test_voxy_fragment_shader_supplies_the_new_normal_parameter(self):
+        source = (
+            VOXY_TRANSLUCENT_CALL_ANCHOR
+        )
+        patched = patch_lit_voxy_fsh(source)
+        self.assertEqual(patched, VOXY_TRANSLUCENT_CALL_INSERT)
+        self.assertEqual(patched.count("worldNormal,"), 2)
+        self.assertIn("cameraRelativePos,", patched)
 
     def test_fragment_shader_receives_and_forwards_smooth_normal(self):
         source = "\n".join([
