@@ -8,7 +8,7 @@ A Whitecap compatibility patch for the official Photon v1.4 shader pack. It sepa
 
 ## Build
 
-The water-face patch is based on the confirmed v6 compatibility archive. Build that base first from the exact Photon source ZIP accepted by the v6 builder:
+The water-face patch is based on the corrected Voxy-safe v6 compatibility archive. Rebuild that base from the original Photon archive with the updated `main`-branch builder. Do not reuse the older v6 ZIP produced before the Voxy render-target correction:
 
 ```bash
 python tools/build_compatibility_fix.py photon_v1.4.zip Photon_v1.4_Whitecap_Compatibility_Fix_v6_Rebuilt.zip
@@ -30,8 +30,8 @@ It preserves Whitecap `shaderPackShading`, Whitecap geometric water displacement
 
 ## Validation status
 
-- The v6 beach/sand compatibility result was confirmed by the user.
-- The v9 water-face patch passes its structural regression tests and ZIP CRC / one-file-only checks.
+- The original v6 beach/sand compatibility fix is retained; the Voxy render-target mapping has been corrected.
+- The v9 water-face patch passes structural regression tests and ZIP CRC / one-file-only checks. The builder now rejects older v6 archives that moved Voxy's water G-buffer to `colortex2`.
 - The v9 change has not yet been confirmed by live Iris shader compilation or in-game testing. Treat it as a test candidate until the water-surface result is checked in Minecraft.
 
 ## Tests
