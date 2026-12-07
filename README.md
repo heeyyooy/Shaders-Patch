@@ -1,84 +1,122 @@
-# Photon v1.4 × Whitecap 2.4.2 compatibility candidate
+# Photon v1.4 × Whitecap 2.4.2 compatibility candidate — v6
 
-**Target runtime:** Minecraft 1.21.1 / NeoForge, Photon v1.4, Whitecap 2.4.2, Iris 1.8.14-beta.1, Sodium 0.8.13, Voxy present.
+**Target setup:** Minecraft 1.21.1 / NeoForge, Photon v1.4, Whitecap 2.4.2, Iris 1.8.14-beta.1, Sodium 0.8.13, Voxy present.
 
-This repository contains a focused compatibility candidate based on the user's actual shader dumps and the Photon v1.4 / Whitecap 2.4.2 sources. It is not yet a confirmed in-game fix: the final candidate must still be compiled and visually tested in the user's Minecraft instance.
+The v6 candidate addresses two issues observed in the user's runtime:
+- colored shoreline bands caused by Whitecap modifying Photon's packed terrain G-buffer;
+- faceted water shading caused by Photon's flat-interpolated TBN frame discarding Whitecap's per-vertex water tilt.
 
-## Runtime evidence that motivated this patch
+It also removes the compile error introduced by v5.
 
-The user's original Whitecap dump showed the water foam routine targeting `refraction_data`. Photon uses that attachment to store packed water-normal data. The water output mapping below moves the visible water colour to location 0 while preserving the original render-target semantics.
+## Why v5 failed to compile
 
-The terrain dump showed Whitecap appending `whitecap_wash(gbuffer_data_0)`. Photon packs four unrelated data channels into that vec4: albedo, material ID, flat normal, and light levels. Applying the beach wash to that packed output corrupts the G-buffer. The user's v3 test bypassed the terrain hook and made the colored shoreline bands disappear, but it also removed the wet-sand effect. That isolated the cause.
+The v5 host shader inserted a direct call to `whitecap_wash(base_color)` inside Photon's shared solid fragment source. Whitecap only injects the `whitecap_wash()` implementation into shader programs that its Iris terrain hook recognizes. Some generated Sodium/Iris variants, including `terrain_cutout.fsh`, compile the Photon source without that Whitecap helper. They therefore failed with:
 
-The user's v3 and v4 water shader dumps also showed that Whitecap tilts normals/tangents per vertex, while Photon declared the water TBN matrix as `flat`. This discarded per-vertex variation at fragment shading and made the waves look faceted. The water shader source itself was unchanged between the terrain opt-out tests.
+```
+terrain_cutout.fsh: error C1503: undefined variable "whitecap_wash"
+```
 
-## What Compatibility Fix v5 changes
+The v6 builder contains **no direct call** to `whitecap_wash()` and no conditional macro/no-op workaround. Whitecap itself selects and modifies a dedicated ordinary colour output in the program it supports. Unpatched terrain variants simply write the unwashed albedo to the same target, without referring to Whitecap symbols.
 
-The builder accepts only the clean official Photon v1.4 ZIP by SHA-1:
+## v6 terrain adapter: separate colour output, intact packed G-buffer
+
+Photon v1.4's `gbuffer_data_0` is a packed data output carrying albedo, material ID, flat normal and light levels. The original Whitecap hook modified this output as though it were ordinary RGBA, corrupting those packed channels and causing magenta/green shoreline bands.
+
+The v6 solid shader declares three outputs:
+
+```glsl
+layout(location = 0) out vec4 whitecap_ground_color;
+layout(location = 1) out vec4 gbuffer_data_0;
+layout(location = 2) out vec4 gbuffer_data_1;
+
+/* RENDERTARGETS: 17,1 */
+```
+
+For normal/specular mapping, the target list is `17,1,2`.
+
+The solid shader writes:
+
+```glsl
+whitecap_ground_color = vec4(base_color.rgb, 1.0);
+```
+
+Whitecap 2.4.2 selects the location-0 `vec4` and appends its normal `whitecap_wash(whitecap_ground_color)` call after the host fragment main. The packed Photon G-buffer remains on `colortex1` with its original payload; the detailed normal/specular data remains on `colortex2`.
+
+A separate `colortex17` is declared as `RGBA16F`, cleared to zero every frame. Alpha marks pixels where the solid pass wrote a valid ordinary albedo sample. Voxy's existing `colortex16` is not changed.
+
+In `d4_deferred_shading.fsh`, Photon continues unpacking the material ID, normal and light levels from `colortex1`. For non-LOD pixels with a valid `colortex17` sample, deferred shading substitutes that ordinary albedo RGB. This lets wetness/foam colour influence the final terrain albedo without touching packed material, normal or light values.
+
+## v6 water changes
+
+The water fragment output is remapped so Whitecap's foam routine targets visible water colour, not Photon's refraction data:
+
+| Output | GLSL location | Render target |
+|---|---:|---:|
+| water colour | 0 | `colortex13` |
+| refraction data | 1 | `colortex3` |
+
+Whitecap's per-vertex water normal and tangent are passed as smooth varyings for shading. Photon's original flat face frame remains available for water projection and top/side classification.
+
+This improves interpolation of shading normals, but it does **not** create more water polygons. Actual mesh subdivision / tessellation is not implemented in v6.
+
+## Build from the clean official Photon v1.4 archive
+
+The builder only accepts the official unmodified ZIP with SHA-1:
 
 `96c7730f5891a42e39bbf1f0f5a98fa99628a7fe`
 
-It changes six GLSL files:
-
-1. `shaders/program/gbuffers_all_solid.fsh`: Whitecap's beach wash is called on the ordinary `base_color` immediately before Photon packs the G-buffer. After the original host main, a function-like macro converts Whitecap's automatically appended `whitecap_wash(gbuffer_data_0)` call to a no-op. The first call therefore washes normal albedo; the second does not corrupt packed data.
-2. `shaders/world0/gbuffers_terrain.fsh`, `world1/gbuffers_terrain.fsh`, and `world-1/gbuffers_terrain.fsh`: define `PHOTON_WHITECAP_GROUND` only for the corresponding terrain programs, so the pre-pack wash is not applied to unrelated programs using the shared solid shader.
-3. `shaders/program/gbuffers_all_translucent.fsh` and `gbuffers_all_translucent.vsh`: pass Whitecap's per-vertex water normal and tangent as smooth varyings. The fragment shader re-orthonormalizes that frame for lighting and normal transforms, while retaining Photon's original flat face frame for water UV projection and top/side classification.
-
-The water fragment output remap is:
-
-| GLSL output | Original | Candidate |
-|---|---|---|
-| water colour | location 1 → `colortex13` | location 0 → `colortex13` |
-| refraction data | location 0 → `colortex3` | location 1 → `colortex3` |
-
-No additional render targets are allocated. The existing Voxy/LoD-related buffers are untouched.
-
-## What this does not do
-
-The smooth water-normal/tangent path improves interpolation of the displaced surface's shading. It does **not** create extra geometry or increase the number of water polygons. Whitecap 2.4.2's Iris integration drops its foam varyings when a geometry or tessellation stage is present, so adding a new subdivision stage without a matching Whitecap-stage implementation would risk disabling foam. If the water silhouette itself still looks like coarse quads after v5, a separate coordinated geometry-stage implementation will be needed.
-
-## Build from GitHub
-
-Download the clean official Photon v1.4 ZIP, place it in the repository root as `Photon_v1.4.zip`, then run:
+Run from the repository root:
 
 ```bash
-python tools/build_compatibility_fix.py Photon_v1.4.zip Photon_v1.4_Whitecap_Compatibility_Fix_v5.zip
+python tools/build_compatibility_fix.py Photon_v1.4.zip Photon_v1.4_Whitecap_Compatibility_Fix_v6.zip
 ```
 
-The script verifies the input SHA-1, requires exact shader anchors, checks that only the six expected files change, and validates the output ZIP CRC.
+It verifies the input hash, exact source anchors, the five changed files and ZIP CRC.
+
+The v6 builder changes exactly:
+- `shaders/include/buffers.glsl`
+- `shaders/program/d4_deferred_shading.fsh`
+- `shaders/program/gbuffers_all_solid.fsh`
+- `shaders/program/gbuffers_all_translucent.fsh`
+- `shaders/program/gbuffers_all_translucent.vsh`
+
+It does not change Photon settings, shadow settings, Voxy's `colortex16`, or any other shader files.
 
 ## Runtime verification
 
-Add this JVM argument to the affected Minecraft profile:
+Add this JVM argument to the Minecraft profile:
 
 ```
 -Dwhitecap.dumpForeign=whitecap-debug
 ```
 
-Select `Photon_v1.4_Whitecap_Compatibility_Fix_v5.zip`, launch the game, enter the world, then zip the new `whitecap-debug` directory together with that same launch's `logs/latest.log`.
+Select `Photon_v1.4_Whitecap_Compatibility_Fix_v6.zip`, launch Minecraft, enter the world, then zip the new `whitecap-debug` directory together with the same launch's `logs/latest.log`.
 
-Check the dump with:
+Check with:
 
 ```bash
 python tools/check_compatibility_dump.py whitecap-debug.zip
 ```
 
-The checker verifies:
-- Iris selected the v5 archive;
-- Whitecap still considers the beaches washed;
-- `whitecap_wash(base_color)` is before G-buffer packing;
-- the no-op macro is positioned between host main and Whitecap's appended wrapper;
-- water foam targets `fragment_color`;
-- the new smooth water normal/tangent varyings are present.
+Expected:
+- selected pack is the v6 archive;
+- terrain location-0 output is `whitecap_ground_color`;
+- the Whitecap terrain wash target is `whitecap_ground_color`, not `gbuffer_data_0`;
+- Whitecap reports the beach wash active;
+- water foam target is `fragment_color`;
+- smooth water normal/tangent varyings are present.
 
-The actual GLSL compiler result and visual result must still be checked in-game. If there is a compile error, send `latest.log` and the debug dump before making further changes.
+Then check in-game:
+1. the coloured shoreline bands are gone;
+2. wet sand and the incoming beach wash are visible again;
+3. water shading looks smoother and no GLSL compile errors appear.
 
-## Files
+**Verification status:** v6 was built from the verified official Photon v1.4 archive and passed static ZIP checks. The GLSL compiler and actual visual result still require testing in the user's Minecraft/Iris runtime. Do not describe the candidate as a confirmed final fix until that test succeeds.
 
-- `patches/photon-v1.4-whitecap-compatibility.patch` — six-file unified diff.
-- `tools/build_compatibility_fix.py` — version-pinned builder for v5.
-- `tools/check_compatibility_dump.py` — runtime dump verifier.
-- `tests/test_compatibility.py` — structural regression tests.
-- `tools/apply_patch.py`, `tools/build_no_terrain_wash_test.py`, and `tools/build_no_shadow_color_test.py` — earlier isolated experiments, retained for audit only.
+## Repository files
 
-The earlier NoTerrainWash archives are diagnostic only. Use the v5 compatibility candidate for the next in-game test.
+- `tools/build_compatibility_fix.py` — v6 builder.
+- `tools/check_compatibility_dump.py` — v6 runtime dump verifier.
+- `patches/photon-v1.4-whitecap-compatibility-v6.patch` — v6 shader diff.
+- `tests/test_compatibility.py` — v6 adapter regression tests.
+- `patches/photon-v1.4-whitecap-compatibility.patch` and the earlier NoTerrainWash / NoShadowColor files — previous experiments retained for audit only.
