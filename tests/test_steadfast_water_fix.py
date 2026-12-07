@@ -57,6 +57,10 @@ class SteadfastWhitecapWaterTests(unittest.TestCase):
             EXPECTED_SHA1[LIT_FSH],
             "18e6a36e424466eb59fd0a757d57e3e567de2e40",
         )
+        self.assertEqual(
+            EXPECTED_SHA1[LIT_VOXY_FSH],
+            "7c4b1a6e1830db3475b259a276861544fc9ef9ef",
+        )
 
     def test_vertex_shader_exports_smooth_whitecap_normal(self):
         source = "\n".join([
