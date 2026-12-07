@@ -1,48 +1,82 @@
-# Photon v1.4 × Whitecap 2.4.2 — smooth water investigation
+# Photon v1.4 × Whitecap 2.4.2 compatibility and smooth-water investigation
 
-The working v6 compatibility build restores Whitecap beach wash without damaging Photon’s packed G-buffer and adds smooth water normal/tangent varyings. The remaining user-reported issue is a visibly faceted / quad-triangle water surface while Whitecap displaces the mesh.
+This repository contains the working v6 compatibility build and isolated experiments for the remaining faceted water surface on NeoForge 1.21.1 / Iris.
 
-## Confirmed cause candidate in v6 settings
+## Working compatibility fix (v6)
 
-The official Photon v1.4 settings carried into v6 enable both:
-- `WATER_DISPLACEMENT`: Photon’s own small per-vertex geometric displacement (`get_water_displacement` in `include/vertex/displacement.glsl`);
-- `WATER_WAVES`: Photon’s fragment-level wave-normal / surface detail path.
+v6 fixes two independent integration problems:
 
-Whitecap independently displaces the water vertices through its Iris integration. Therefore v6 can run **two separate vertex-height functions on the same water mesh**, with Whitecap’s much larger displacement layered over Photon’s block-scale Gerstner displacement. Photon’s `WATER_WAVES` option is separate: it provides normal/texture detail and can remain enabled.
+- Whitecap's foam injection was targeting the wrong GLSL output in Photon's water pass. v6 remaps the outputs while keeping the colour and refraction render-target attachments intact.
+- Whitecap's shoreline wash must not overwrite Photon's packed terrain G-buffer. v6 routes a separate ordinary albedo output through Whitecap while retaining Photon's material, normal, and light data.
 
-The next diagnostic changes only one setting: it disables Photon `WATER_DISPLACEMENT`, leaving Whitecap as the single owner of geometric movement. It retains Photon `WATER_WAVES`, `WATER_PARALLAX`, its water material, reflections, absorption, and the complete v6 compatibility GLSL.
+v6 also adds smoothly interpolated water normal/tangent varyings. The user confirmed that the shoreline colour/foam compatibility issue is fixed.
 
-## Build the v7 smooth-water test
+## Remaining issue: visible water facets
 
-The builder is pinned to the working v6 ZIP SHA-1:
+The user reports that square/triangular facets are also visible with the unmodified official Photon v1.4 ZIP when Whitecap is enabled. Therefore these facets were not introduced by the v6 compatibility patch.
 
-`87b98d309e8e55b046bf58dc627eb1868720986b`
+### What the source shows
+
+Whitecap's Iris integration inserts a whitecap_hostVertex() hook into the shader-pack water vertex shader. The hook:
+
+1. Saves the original vertex position in whitecap_vRel.
+2. Calls whitecap_Lift(...) to calculate the wave height and slope for that vertex.
+3. Adds the height directly to _vert_position.y.
+4. Tilts the vertex normal and exports the foam data.
+
+Whitecap's own shader source describes its foreign-shader displacement as being evaluated at one block corner. In the normal Sodium water mesh, this means the existing block water vertices are moved, but the mesh is not subdivided into smaller patches. The triangles that already make up the water quads can therefore become visible as the wave height changes across their corners.
+
+There is also a constraint in Whitecap's Iris integration: when an existing geometry or tessellation stage is present, it does not enable its normal fragment-foam varying path. A geometry-stage solution cannot simply be added to Photon without also preserving that interface.
+
+### Why the v7 experiment was inconclusive
+
+v7 disabled only Photon's own WATER_DISPLACEMENT. It did not prevent Whitecap's whitecap_hostVertex() hook from moving the water vertices. The continued facets in v7 therefore do not rule out Whitecap's vertex lift. Do not treat v7 as a fix or as proof that Whitecap is not responsible.
+
+## v8 experiment: remove Whitecap's geometric lift only
+
+The v8 test starts from the working v6 archive and modifies only:
+
+shaders/program/gbuffers_all_translucent.vsh
+
+After Whitecap has saved the original vertex in whitecap_vRel and applied its lift, the test restores the water vertex's original world-space Y position for vertices marked as lifted by whitecap_vRec.w.
+
+It deliberately preserves:
+
+- Whitecap's animated vertex-normal tilt;
+- Whitecap's foam varyings and fragment foam;
+- Photon's own WATER_DISPLACEMENT;
+- Photon's WATER_WAVES and WATER_PARALLAX;
+- the v6 terrain and water compatibility changes.
+
+This isolates Whitecap's geometric height change. The visible movement will come from the preserved normal animation and Photon's own water animation, rather than Whitecap physically lifting the mesh.
+
+Runtime limitation: this is a diagnostic ZIP, not a confirmed final fix. It uses whitecap_vRel and whitecap_vRec, which are supplied by Whitecap 2.4.2's Iris shader-pack foam integration. Keep shader-pack foam enabled for this test.
+
+### Build v8
+
+The builder is pinned to the exact working v6 input SHA-1:
+
+87b98d309e8e55b046bf58dc627eb1868720986b
 
 Run from the repository root:
 
-```bash
-python tools/build_smooth_water_test.py Photon_v1.4_Whitecap_Compatibility_Fix_v6_Rebuilt.zip Photon_v1.4_Whitecap_SmoothWater_Test_v7.zip
-```
+    python tools/build_whitecap_smooth_surface_test.py Photon_v1.4_Whitecap_Compatibility_Fix_v6_Rebuilt.zip Photon_v1.4_Whitecap_SmoothSurface_Test_v8.zip
 
-Only `shaders/settings.glsl` is changed. The builder verifies that:
-- `WATER_DISPLACEMENT` is disabled;
-- `WATER_WAVES` remains enabled;
-- v6 terrain and water compatibility files are unchanged;
-- the resulting ZIP passes CRC validation.
+The builder verifies the input archive, required v6 hooks, single insertion point, unchanged Photon's water settings, and output ZIP CRC.
 
-## In-game test
+### How to interpret the in-game test
 
-Select `Photon_v1.4_Whitecap_SmoothWater_Test_v7.zip` and compare the same body of water to the working v6 build.
+- Facets disappear: Whitecap's geometric vertex lift is the source. A permanent profile can keep Whitecap's normal/foam behaviour while replacing geometric movement with smooth shading.
+- Facets remain: Whitecap's geometric lift is not the only cause. The next investigation should isolate Photon's native WATER_DISPLACEMENT and the normal/shading interpolation separately.
 
-- If the squares/triangles become less visible, the secondary Photon displacement was adding a second, conflicting geometry wave. The permanent compatibility profile should disable only `WATER_DISPLACEMENT`.
-- If there is no visible improvement, the remaining facets are from Whitecap's displacement on the existing Sodium water mesh (one evaluated height per mesh vertex). The next solution will need a per-fragment analytic wave normal or higher-density geometry; simply changing normal interpolation has already been attempted in v6.
-
-Do not re-enable or disable `WATER_WAVES` during this test: it is deliberately preserved to keep Photon’s surface detail.
+The v8 ZIP has passed local structural checks and five unit tests. It has not yet been verified in-game or through a live Iris shader compilation.
 
 ## Repository files
 
-- `tools/build_compatibility_fix.py` — working v6 compatibility builder.
-- `tools/check_compatibility_dump.py` — v6 runtime dump verifier.
-- `tools/build_smooth_water_test.py` — single-setting v7 smooth-water diagnostic.
-- `tests/test_compatibility.py` — v6 structural regression checks.
-- `tests/test_smooth_water.py` — v7 diagnostic checks.
+- tools/build_compatibility_fix.py — v6 compatibility builder.
+- tools/check_compatibility_dump.py — v6 runtime dump verifier.
+- tools/build_smooth_water_test.py — earlier v7 experiment; retained for history, but inconclusive for the reason above.
+- tools/build_whitecap_smooth_surface_test.py — v8 Whitecap-lift isolation builder.
+- tests/test_compatibility.py — v6 structural regression checks.
+- tests/test_smooth_water.py — v7 experiment checks.
+- tests/test_whitecap_smooth_surface.py — v8 structural checks.
