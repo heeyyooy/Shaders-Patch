@@ -4,12 +4,49 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import sys
 import zipfile
 from pathlib import Path
 
-EXPECTED_V6_SHA1 = "87b98d309e8e55b046bf58dc627eb1868720986b"
+VOXY_DRAWS_EXPECTED = '"translucentDrawBuffers": [\\n        13,\\n        16\\n    ]'
+VOXY_READ_EXPECTED = "uniform sampler2D colortex16; // distant water gbuffer 0"
+
+BASE_REQUIRED_MARKERS = {
+    "shaders/program/gbuffers_all_solid.fsh": (
+        "whitecap_ground_color = vec4(base_color.rgb, 0.0);",
+        "RENDERTARGETS: 16,1,2",
+    ),
+    "shaders/program/d4_deferred_shading.fsh": (
+        "texelFetch(vxDepthTexTrans, texel, 0)",
+        "whitecap_ground.a <= eps",
+        "max_of(whitecap_ground.rgb) > eps",
+    ),
+    "shaders/include/buffers.glsl": (
+        "const int colortex16Format = RGBA16;",
+        "const int colortex2Format  = RGBA16;",
+    ),
+    "shaders/program/voxy.json": (
+        VOXY_DRAWS_EXPECTED,
+    ),
+    "shaders/program/c1_blend_layers.fsh": (
+        VOXY_READ_EXPECTED,
+        "texelFetch(colortex16, texel, 0)",
+    ),
+    "shaders/program/gbuffers_all_translucent.fsh": (
+        "mat3 photon_smooth_tbn = tbn;",
+        "photon_water_normal",
+    ),
+    "shaders/program/gbuffers_all_translucent.vsh": (
+        "photon_water_normal = tbn[2];",
+        "photon_water_tangent = tbn[0];",
+    ),
+    "shaders/settings.glsl": (
+        "#define WATER_DISPLACEMENT",
+        "#define WATER_WAVES",
+    ),
+}
+
+V6_REQUIRED_FILES = tuple(BASE_REQUIRED_MARKERS)
 WATER_FRAGMENT = "shaders/program/gbuffers_all_translucent.fsh"
 
 FACE_TBN_ANCHOR = "    mat3 photon_smooth_tbn = tbn;\n"
@@ -47,12 +84,15 @@ REPLACEMENTS = (
 )
 
 
-def sha1_file(path: Path) -> str:
-    digest = hashlib.sha1()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+def validate_v6_compatibility_sources(sources: dict[str, str]) -> None:
+    for path, markers in BASE_REQUIRED_MARKERS.items():
+        if path not in sources:
+            raise ValueError(f"Corrected v6 compatibility archive is missing {path}.")
+        for marker in markers:
+            if marker not in sources[path]:
+                raise ValueError(
+                    f"{path} is not the corrected Voxy-safe v6 base; missing marker: {marker}"
+                )
 
 
 def patch_shader(source: str) -> str:
@@ -74,18 +114,15 @@ def build(source_zip: Path, destination_zip: Path) -> None:
         raise FileNotFoundError(f"Input v6 ZIP not found: {source_zip}")
     if source_zip.resolve() == destination_zip.resolve():
         raise ValueError("Input and output ZIP paths must differ.")
-    actual = sha1_file(source_zip)
-    if actual != EXPECTED_V6_SHA1:
-        raise ValueError(
-            "This test is pinned to the confirmed v6 archive. "
-            f"Expected SHA-1 {EXPECTED_V6_SHA1}, got {actual}."
-        )
-
     with zipfile.ZipFile(source_zip, "r") as src:
-        try:
-            original_shader = src.read(WATER_FRAGMENT).decode("utf-8")
-        except KeyError as exc:
-            raise ValueError(f"Missing Photon water fragment shader: {exc}") from exc
+        sources = {}
+        for path in V6_REQUIRED_FILES:
+            try:
+                sources[path] = src.read(path).decode("utf-8")
+            except KeyError as exc:
+                raise ValueError(f"Missing corrected v6 compatibility file: {path}") from exc
+        validate_v6_compatibility_sources(sources)
+        original_shader = sources[WATER_FRAGMENT]
         patched_shader = patch_shader(original_shader)
 
         destination_zip.parent.mkdir(parents=True, exist_ok=True)
