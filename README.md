@@ -11,7 +11,7 @@ A Whitecap compatibility patch for the official Photon v1.4 shader pack. It sepa
 The water-face patch is based on the confirmed v6 compatibility archive. Build that base first from the exact Photon source ZIP accepted by the v6 builder:
 
 ```bash
-python tools/build_compatibility_fix.py <Photon_v1.4_source.zip> Photon_v1.4_Whitecap_Compatibility_Fix_v6_Rebuilt.zip
+python tools/build_compatibility_fix.py photon_v1.4.zip Photon_v1.4_Whitecap_Compatibility_Fix_v6_Rebuilt.zip
 ```
 
 Then build the named patch archive:
