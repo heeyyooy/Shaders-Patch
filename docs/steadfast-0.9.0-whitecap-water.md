@@ -8,7 +8,7 @@ This patch targets the official Steadfast 0.9.0 shader pack.
 - Source commit: `707bc7a1596ffe55edd8c72e0fadad62091247cf`
 - Release page: [Steadfast 0.9.0](https://modrinth.com/shader/steadfast-shaders/version/0.9.0)
 
-The builder checks the SHA-1 hashes of the three source files copied into the 0.9.0 archive. It stops rather than patching an unrecognized revision.
+The builder checks Git blob SHA-1 values for the three source files copied into the 0.9.0 archive. These are Git object hashes (including the Git blob header), not plain SHA-1 hashes of the file bytes. It stops rather than patching an unrecognized revision.
 
 ## Issue and patch design
 
