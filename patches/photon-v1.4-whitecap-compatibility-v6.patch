@@ -129,12 +129,17 @@
 +
 +    vec3 normal = photon_smooth_tbn[2];
      vec3 normal_tangent = vec3(0.0, 0.0, 1.0);
+ 
+     bool is_water = material_mask == MATERIAL_WATER;
 @@ -487,7 +515,7 @@
                  light_levels.y,
                  flowing_water
              );
 -            normal = tbn_fixed * normal_tangent;
 +            normal = photon_smooth_tbn * normal_tangent;
+         }
+ #endif
+ #endif
 @@ -551,7 +579,7 @@
              fragment_color.rgb,
              material_mask,
@@ -142,6 +147,7 @@
 -            tbn[2],
 +            photon_smooth_tbn[2],
              adjusted_light_levels
+         );
 @@ -570,7 +598,7 @@
          float material_ao;
          decode_normal_map(normal_map, normal_tangent, material_ao);
@@ -154,6 +160,9 @@
          position_scene,
 -        tbn[2],
 +        photon_smooth_tbn[2],
+         adjusted_light_levels.y,
+         cloud_shadows,
+         material.sss_amount,
 @@ -629,8 +657,8 @@
                material,
                position_scene,
@@ -162,18 +171,28 @@
 -              tbn[2],
 +              photon_smooth_tbn[2],
 +              photon_smooth_tbn[2],
+               shadows,
+               adjusted_light_levels,
+               1.0,
 @@ -673,7 +701,7 @@
              position_view,
              world_pos,
              normal,
 -            tbn[2],
 +            photon_smooth_tbn[2],
+             direction_world,
+             direction_world * new_tbn,
+             light_levels.y,
 @@ -691,7 +719,7 @@
              sss_depth,
              layer_dist,
              LoV,
 -            dot(tbn[2], direction_world),
 +            dot(photon_smooth_tbn[2], direction_world),
+             cloud_shadows
+         );
+--- a/shaders/program/gbuffers_all_translucent.vsh
++++ b/shaders/program/gbuffers_all_translucent.vsh
 @@ -24,7 +24,11 @@
  #endif
  
@@ -190,3 +209,5 @@
      }
 +    photon_water_normal = tbn[2];
 +    photon_water_tangent = tbn[0];
+ 
+ #if defined WORLD_OVERWORLD
