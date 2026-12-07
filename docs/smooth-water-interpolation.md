@@ -43,6 +43,12 @@ This first patch covers the regular Iris water pass and the Distant Horizons wat
 
 The ZIP builder has not yet been run against the original Steadfast-0.9.0.zip in this conversation because that archive was not attached. The builder is tested against source-layout fixtures only. A successful ZIP check is not a substitute for live Iris shader compilation or in-game verification.
 
-## Validation commands
+## Validation
+
+- GitHub Actions passed all 22 repository tests on the dedicated branch.
+- The six-file patch builder passed tests for water-only normal substitution, regular and Distant Horizons entrypoints, preserving non-water per-face data, input ZIP immutability, and output ZIP CRC validation.
+- Live Iris GLSL compilation and in-game appearance are not verified yet.
+
+Run locally:
 
     python -m unittest discover -s tests -v
