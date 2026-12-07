@@ -20,6 +20,7 @@ UPSTREAM_COMMIT = "707bc7a1596ffe55edd8c72e0fadad62091247cf"
 LIT_VSH = "shaders/program/world/lit.vsh"
 LIT_FSH = "shaders/program/world/lit.fsh"
 TRANSLUCENT_SLANG = "shaders/environment/lighting/translucent.slang"
+LIT_VOXY_FSH = "shaders/program/world/lit_voxy.fsh"
 
 # Exact source-file blob hashes at the Steadfast 0.9.0 release commit.
 # Upstream build.sh copies src/ into shaders/ without rewriting file contents.
@@ -27,6 +28,7 @@ EXPECTED_SHA1 = {
     LIT_VSH: "1cc30aa2a7261277b3d584fa5aeb98eadaa85e5e",
     LIT_FSH: "18e6a36e424466eb59fd0a757d57e3e567de2e40",
     TRANSLUCENT_SLANG: "661b979db42f10bcb0b94caed1a31873c68b4fd9",
+    LIT_VOXY_FSH: "7c4b1a6e1830db3475b259a276861544fc9ef9ef",
 }
 
 VARYING_OUT_ANCHOR = "flat out uint perFace;\n"
@@ -98,6 +100,9 @@ TRANSLUCENT_CALL_INSERT = """\t\t\tfragmentColor,
 \t\t\twhitecapWaterNormal,
 \t\t\tcameraRelativePos,
 """
+
+VOXY_TRANSLUCENT_CALL_ANCHOR = "\\t\\t\\tworldNormal,\\n\\t\\t\\tcameraRelativePos,\\n"
+VOXY_TRANSLUCENT_CALL_INSERT = "\\t\\t\\tworldNormal,\\n\\t\\t\\tworldNormal,\\n\\t\\t\\tcameraRelativePos,\\n"
 
 PARALLAX_SIGNATURE_ANCHOR = """\tfloat3 worldNormal,
 \tfloat3 worldTangent,
@@ -203,6 +208,17 @@ def patch_lit_fsh(source: str) -> str:
     return source
 
 
+def patch_lit_voxy_fsh(source: str) -> str:
+    # Voxy exposes a flat geometry normal, not the smooth Whitecap vertex varying.
+    # Pass it in the new parameter slot so the TranslucentLighting signature remains aligned.
+    return replace_once(
+        source,
+        VOXY_TRANSLUCENT_CALL_ANCHOR,
+        VOXY_TRANSLUCENT_CALL_INSERT,
+        "lit_voxy.fsh translucent call",
+    )
+
+
 def patch_translucent_slang(source: str) -> str:
     source = replace_once(source, PARALLAX_SIGNATURE_ANCHOR, PARALLAX_SIGNATURE_INSERT,
                           "translucent parallax signature")
@@ -241,6 +257,9 @@ def patch_sources(files: dict[str, bytes]) -> dict[str, bytes]:
     patched[LIT_FSH] = patch_lit_fsh(files[LIT_FSH].decode("utf-8")).encode("utf-8")
     patched[TRANSLUCENT_SLANG] = patch_translucent_slang(
         files[TRANSLUCENT_SLANG].decode("utf-8")
+    ).encode("utf-8")
+    patched[LIT_VOXY_FSH] = patch_lit_voxy_fsh(
+        files[LIT_VOXY_FSH].decode("utf-8")
     ).encode("utf-8")
     return patched
 
@@ -281,10 +300,10 @@ def build(source_zip: Path, destination_zip: Path) -> None:
             path for path in original.namelist()
             if not info_is_dir(path) and original.read(path) != result.read(path)
         ]
-        if set(changed) != set(EXPECTED_SHA1) or len(changed) != 3:
+        if set(changed) != set(EXPECTED_SHA1) or len(changed) != 4:
             destination_zip.unlink(missing_ok=True)
             raise RuntimeError(
-                "Expected only the three Steadfast lighting files to change; "
+                "Expected only the four Steadfast lighting and Voxy files to change; "
                 f"changed entries: {changed}"
             )
         verify_output(result)
@@ -294,7 +313,7 @@ def build(source_zip: Path, destination_zip: Path) -> None:
     for path in EXPECTED_SHA1:
         print(f"  - {path}")
     print("Preserved: Whitecap geometric displacement, Whitecap shaderPackShading, Steadfast's procedural water waves, refraction, reflections, and water absorption.")
-    print("ZIP CRC and three-file-only checks passed. In-game rendering still needs verification.")
+    print("ZIP CRC and four-file-only checks passed. In-game rendering still needs verification.")
 
 
 def info_is_dir(path: str) -> bool:
@@ -305,6 +324,7 @@ def verify_output(archive: zipfile.ZipFile) -> None:
     vsh = archive.read(LIT_VSH).decode("utf-8")
     fsh = archive.read(LIT_FSH).decode("utf-8")
     translucent = archive.read(TRANSLUCENT_SLANG).decode("utf-8")
+    voxy = archive.read(LIT_VOXY_FSH).decode("utf-8")
 
     required = (
         "out float3 whitecapWaterNormal;",
@@ -327,6 +347,13 @@ def verify_output(archive: zipfile.ZipFile) -> None:
         raise RuntimeError("Parallax face classification no longer uses the stable face normal.")
     if "worldNormal.y > 0.9999" not in translucent:
         raise RuntimeError("Reflection fallback no longer retains the stable face normal.")
+    voxy_call = (
+        "\\t\\t\\tworldNormal,\\n"
+        "\\t\\t\\tworldNormal,\\n"
+        "\\t\\t\\tcameraRelativePos,"
+    )
+    if voxy_call not in voxy:
+        raise RuntimeError("Voxy's TranslucentLighting call does not provide the new normal argument.")
 
 
 def main() -> int:
