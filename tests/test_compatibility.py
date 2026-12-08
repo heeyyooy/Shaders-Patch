@@ -45,7 +45,8 @@ class PhotonWhitecapCompatibilityTests(unittest.TestCase):
         self.assertEqual(VOXY_DRAWS_EXPECTED.splitlines()[2].strip(), "16")
         self.assertIn("colortex16", VOXY_READ_EXPECTED)
         self.assertNotIn("colortex2", VOXY_READ_EXPECTED)
-        self.assertNotIn("colortex16", NEW_SOLID_OUTPUTS)
+        self.assertNotIn("RENDERTARGETS: 16", NEW_SOLID_OUTPUTS)
+        self.assertNotIn("whitecap_ground_color", NEW_SOLID_OUTPUTS.split("#else", 1)[0])
         self.assertIn("gbuffer_data_1", NEW_SOLID_OUTPUTS)
 
     def test_water_foam_colour_mapping_is_correct(self):
