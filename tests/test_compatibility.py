@@ -15,41 +15,38 @@ from tools.build_compatibility_fix import (
 )
 
 
-class PhotonWhitecapCompatibilityV6Tests(unittest.TestCase):
+class PhotonWhitecapCompatibilityTests(unittest.TestCase):
     def test_pinned_to_clean_official_photon_v1_4(self):
         self.assertEqual(EXPECTED_SHA1, "96c7730f5891a42e39bbf1f0f5a98fa99628a7fe")
 
-    def test_no_lod_and_voxy_paths_use_existing_targets_only(self):
+    def test_voxy_keeps_original_solid_render_targets(self):
+        self.assertIn("#ifdef VOXY", NEW_SOLID_OUTPUTS)
+        self.assertIn("layout(location = 0) out vec4 gbuffer_data_0;", NEW_SOLID_OUTPUTS)
+        self.assertIn("layout(location = 1) out vec4 gbuffer_data_1;", NEW_SOLID_OUTPUTS)
+        self.assertIn("/* RENDERTARGETS: 1 */", NEW_SOLID_OUTPUTS)
+        self.assertNotIn("RENDERTARGETS: 16", NEW_SOLID_OUTPUTS)
+        self.assertNotIn("whitecap_ground_color", NEW_SOLID_OUTPUTS.split("#else", 1)[0])
+
+    def test_no_lod_whitecap_marker_uses_colortex15_only(self):
         self.assertIn("RENDERTARGETS: 15,1", NEW_SOLID_OUTPUTS)
-        self.assertIn("RENDERTARGETS: 16,1", NEW_SOLID_OUTPUTS)
-        self.assertIn("RENDERTARGETS: 16,1,2", NEW_SOLID_OUTPUTS)
-        self.assertIn("layout(location = 0, index = 0) out vec4 gbuffer_data_0", NEW_SOLID_OUTPUTS)
+        self.assertIn("whitecap_ground_color = vec4(base_color.rgb, 1.0);", NEW_ALBEDO_PACK)
+        self.assertNotIn("colortex16", NEW_ALBEDO_PACK)
         self.assertNotIn("colortex17", NEW_SOLID_OUTPUTS + NEW_DEFERRED_ALBEDO)
 
-    def test_host_does_not_call_whitecap_injected_symbol(self):
-        self.assertNotIn("whitecap_wash(", NEW_ALBEDO_PACK)
-        self.assertIn("whitecap_ground_color = vec4(base_color.rgb, 0.0);", NEW_ALBEDO_PACK)
-        self.assertIn("whitecap_ground_color = vec4(base_color.rgb, 1.0);", NEW_ALBEDO_PACK)
-
-    def test_deferred_reads_washed_colour_without_replacing_packed_metadata(self):
+    def test_deferred_reads_washed_colour_only_without_lod_mod(self):
+        self.assertIn("#ifndef LOD_MOD_ACTIVE", NEW_DEFERRED_ALBEDO)
         self.assertIn("texelFetch(colortex15, texel, 0)", NEW_DEFERRED_ALBEDO)
-        self.assertIn("texelFetch(colortex16, texel, 0)", NEW_DEFERRED_ALBEDO)
-        self.assertIn("texelFetch(vxDepthTexTrans, texel, 0)", NEW_DEFERRED_ALBEDO)
-        self.assertIn("voxy_translucent_depth >= 1.0", NEW_DEFERRED_ALBEDO)
-        self.assertIn("whitecap_ground.a <= eps", NEW_DEFERRED_ALBEDO)
-        self.assertIn("max_of(whitecap_ground.rgb) > eps", NEW_DEFERRED_ALBEDO)
+        self.assertNotIn("colortex16", NEW_DEFERRED_ALBEDO)
         self.assertIn("uint material_mask = uint(255.0 * data[1].y);", NEW_DEFERRED_ALBEDO)
 
-    def test_voxy_keeps_original_water_gbuffer_and_normal_specular_targets(self):
+    def test_voxy_keeps_original_water_gbuffer(self):
         self.assertIn('"translucentDrawBuffers": [', VOXY_DRAWS_EXPECTED)
         self.assertEqual(VOXY_DRAWS_EXPECTED.splitlines()[1].strip(), "13,")
         self.assertEqual(VOXY_DRAWS_EXPECTED.splitlines()[2].strip(), "16")
         self.assertIn("colortex16", VOXY_READ_EXPECTED)
         self.assertNotIn("colortex2", VOXY_READ_EXPECTED)
-        self.assertIn("colortex16", NEW_SOLID_OUTPUTS)
+        self.assertNotIn("colortex16", NEW_SOLID_OUTPUTS)
         self.assertIn("gbuffer_data_1", NEW_SOLID_OUTPUTS)
-        self.assertIn("16,1,2", NEW_SOLID_OUTPUTS)
-        self.assertNotIn("move", NEW_SOLID_OUTPUTS.lower())
 
     def test_water_foam_colour_mapping_is_correct(self):
         self.assertIn("location = 0) out vec4 fragment_color", NEW_WATER_OUTPUTS)
