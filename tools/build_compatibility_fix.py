@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build Photon v1.4 × Whitecap 2.4.2 compatibility candidate v6."""
+"""Build Photon v1.4 × Whitecap compatibility while preserving Voxy's render targets."""
 
 from __future__ import annotations
 import argparse, hashlib, sys, zipfile
@@ -31,21 +31,19 @@ layout(
 /* RENDERTARGETS: 1,2 */
 #endif"""
 NEW_SOLID_OUTPUTS = """#ifdef VOXY
-// Keep Voxy's original colortex16 water G-buffer and preserve colortex2 for Photon normal/specular data.
-// Terrain albedo shares colortex16 with an alpha-zero marker; Voxy translucent pixels overwrite it.
-layout(location = 0) out vec4 whitecap_ground_color;
-layout(location = 1) out vec4 gbuffer_data_0;
-layout(location = 2) out vec4 gbuffer_data_1;
-/* RENDERTARGETS: 16,1 */
+// Voxy owns colortex16 for its distant-water G-buffer. Keep the original Photon opaque MRT layout.
+layout(location = 0) out vec4 gbuffer_data_0;
+layout(location = 1) out vec4 gbuffer_data_1;
+/* RENDERTARGETS: 1 */
 #ifdef NORMAL_MAPPING
-/* RENDERTARGETS: 16,1,2 */
+/* RENDERTARGETS: 1,2 */
 #endif
 #ifdef SPECULAR_MAPPING
-/* RENDERTARGETS: 16,1,2 */
+/* RENDERTARGETS: 1,2 */
 #endif
 #else
 #ifdef LOD_MOD_ACTIVE
-// Distant Horizons owns colortex15 as its combined depth. Do not let Whitecap treat packed data as a colour.
+// Distant Horizons owns colortex15 as its combined depth. Do not write Whitecap albedo there.
 layout(location = 0, index = 0) out vec4 gbuffer_data_0;
 layout(location = 1) out vec4 gbuffer_data_1;
 /* RENDERTARGETS: 1 */
@@ -71,11 +69,8 @@ layout(location = 2) out vec4 gbuffer_data_1;
 #endif"""
 
 OLD_ALBEDO_PACK = "    gbuffer_data_0.x = pack_unorm_2x8(base_color.rg);"
-NEW_ALBEDO_PACK = """#if defined VOXY
-    // Alpha zero marks ordinary terrain albedo. Voxy translucent rendering keeps its packed G-buffer.
-    whitecap_ground_color = vec4(base_color.rgb, 0.0);
-#elif !defined LOD_MOD_ACTIVE
-    // Without LOD mods, colortex15 is the spare full-resolution target.
+NEW_ALBEDO_PACK = """#if !defined LOD_MOD_ACTIVE
+    // colortex15 stores washed terrain albedo only when no LOD renderer reserves it.
     whitecap_ground_color = vec4(base_color.rgb, 1.0);
 #endif
 
@@ -84,18 +79,8 @@ NEW_ALBEDO_PACK = """#if defined VOXY
 OLD_DEFERRED_ALBEDO = """        vec3 albedo = vec3(data[0], data[1].x);
         uint material_mask = uint(255.0 * data[1].y);"""
 NEW_DEFERRED_ALBEDO = """        vec3 albedo = vec3(data[0], data[1].x);
-#if defined VOXY
-        // Voxy keeps its water G-buffer in colortex16. Read the Whitecap terrain marker only
-        // where neither opaque LOD terrain nor Voxy translucent geometry covers this pixel.
-        vec4 whitecap_ground = texelFetch(colortex16, texel, 0);
-        float voxy_translucent_depth = texelFetch(vxDepthTexTrans, texel, 0).x;
-        if (!is_lod && voxy_translucent_depth >= 1.0
-            && whitecap_ground.a <= eps
-            && max_of(whitecap_ground.rgb) > eps) {
-            albedo = whitecap_ground.rgb;
-        }
-#elif !defined LOD_MOD_ACTIVE
-        // Without LOD mods, colortex15 is the spare full-resolution target used for washed albedo.
+#ifndef LOD_MOD_ACTIVE
+        // Without Voxy/Distant Horizons, colortex15 is the spare full-resolution Whitecap albedo target.
         vec4 whitecap_ground = texelFetch(colortex15, texel, 0);
         if (whitecap_ground.a > 0.5) albedo = whitecap_ground.rgb;
 #endif
@@ -171,6 +156,7 @@ NEW_NORMAL_INIT = """    Material material;
 VOXY_DRAWS_EXPECTED = '"translucentDrawBuffers": [\n        13,\n        16\n    ]'
 VOXY_READ_EXPECTED = "uniform sampler2D colortex16; // distant water gbuffer 0"
 
+
 def sha1_file(path: Path) -> str:
     digest = hashlib.sha1()
     with path.open("rb") as stream:
@@ -178,11 +164,13 @@ def sha1_file(path: Path) -> str:
             digest.update(chunk)
     return digest.hexdigest()
 
+
 def replace_once(text: str, old: str, new: str, label: str) -> str:
     count = text.count(old)
     if count != 1:
         raise ValueError(f"{label}: expected exactly one anchor, found {count}.")
     return text.replace(old, new, 1)
+
 
 def build(source: Path, destination: Path) -> None:
     if not source.is_file():
@@ -215,10 +203,8 @@ def build(source: Path, destination: Path) -> None:
         deferred,
         "uniform sampler2D colortex1; // gbuffer 0\n",
         "uniform sampler2D colortex1; // gbuffer 0\n"
-        "#ifdef VOXY\n"
-        "uniform sampler2D colortex16; // Whitecap terrain marker shares the target; Voxy water G-buffer remains in colortex16\n"
-        "#elif !defined LOD_MOD_ACTIVE\n"
-        "uniform sampler2D colortex15; // Whitecap albedo; spare target when no LOD mod is active\n"
+        "#ifndef LOD_MOD_ACTIVE\n"
+        "uniform sampler2D colortex15; // Whitecap albedo when no LOD mod is active\n"
         "#endif\n",
         "deferred albedo sampler",
     )
@@ -279,7 +265,7 @@ def build(source: Path, destination: Path) -> None:
     for path, text in patched_texts.items():
         files[path] = text.encode("utf-8")
 
-    # voxy.json and c1_blend_layers.fsh are checked as compatibility anchors, not rewritten.
+    # voxy.json and c1_blend_layers.fsh are checked as anchors, not rewritten.
     expected_changed = {SOLID, DEFERRED, BUFFERS, WATER_FSH, WATER_VSH}
     changed = {path for path in files if files[path] != originals[path]}
     if changed != expected_changed:
@@ -308,12 +294,10 @@ def build(source: Path, destination: Path) -> None:
         checks = [
             ("location = 0) out vec4 whitecap_ground_color", s),
             ("location = 0, index = 0) out vec4 gbuffer_data_0", s),
-            ("whitecap_ground_color = vec4(base_color.rgb, 0.0);", s),
             ("whitecap_ground_color = vec4(base_color.rgb, 1.0);", s),
-            ("layout(location = 0) out vec4 fragment_color;", wf),
-            ("layout(location = 1) out vec4 refraction_data;", wf),
-            ("RENDERTARGETS: 13,3", wf),
-            ("texelFetch(colortex16, texel, 0)", d),
+            ("#ifdef VOXY\n// Voxy owns colortex16 for its distant-water G-buffer. Keep the original Photon opaque MRT layout.\nlayout(location = 0) out vec4 gbuffer_data_0;", s),
+            ("/* RENDERTARGETS: 1 */", s),
+            ("#ifndef LOD_MOD_ACTIVE\nuniform sampler2D colortex15;", d),
             ("texelFetch(colortex15, texel, 0)", d),
             ("colortex15Format = RGBA16F", b),
             ("colortex15ClearColor", b),
@@ -322,9 +306,6 @@ def build(source: Path, destination: Path) -> None:
             ("texelFetch(colortex16, texel, 0)", c),
             ("const int colortex16Format = RGBA16;", b),
             ("const int colortex2Format  = RGBA16;", b),
-            ("float voxy_translucent_depth = texelFetch(vxDepthTexTrans, texel, 0).x;", d),
-            ("whitecap_ground.a <= eps", d),
-            ("max_of(whitecap_ground.rgb) > eps", d),
             ("photon_water_normal", wf),
             ("photon_water_tangent", wf),
             ("photon_water_normal = tbn[2]", wv),
@@ -334,6 +315,12 @@ def build(source: Path, destination: Path) -> None:
             if needle not in body:
                 destination.unlink(missing_ok=True)
                 raise RuntimeError(f"Post-write check failed: missing {needle}")
+        if "RENDERTARGETS: 16" in s:
+            destination.unlink(missing_ok=True)
+            raise RuntimeError("The vanilla solid pass must not write into Voxy's colortex16 water G-buffer.")
+        if "colortex16" in d:
+            destination.unlink(missing_ok=True)
+            raise RuntimeError("The deferred terrain pass must not sample Voxy's owned colortex16.")
         if "whitecap_wash(" in s:
             destination.unlink(missing_ok=True)
             raise RuntimeError("Photon host shader must not call Whitecap's injected helper directly.")
@@ -341,17 +328,18 @@ def build(source: Path, destination: Path) -> None:
             destination.unlink(missing_ok=True)
             raise RuntimeError("Unexpected colortex17 reference.")
 
-    print(f"Compatibility v6 written to: {destination}")
+    print(f"Compatibility build written to: {destination}")
     print(f"Input SHA-1: {actual}")
-    print("Changed exactly 5 files. No direct whitecap_wash() calls and no colortex17.")
-    print("No-LOD runtime uses free colortex15; VOXY preserves the original colortex16 water G-buffer and colortex2 normal/specular buffer.")
-    print("VOXY terrain albedo uses an alpha-zero marker in colortex16 and is skipped where Voxy translucent depth is present.")
+    print("Changed exactly 5 shader files. No direct whitecap_wash() calls and no colortex17.")
+    print("No-LOD runtime uses free colortex15; Voxy opaque rendering keeps Photon render targets 1/2 and never writes to colortex16.")
+    print("Voxy retains exclusive ownership of colortex16 for its distant-water G-buffer.")
     print("Static ZIP verification passed. Iris runtime compilation and in-game appearance remain to be tested.")
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input_zip", type=Path, help="Clean official Photon v1.4 ZIP")
-    parser.add_argument("output_zip", type=Path, help="Compatibility v6 output ZIP")
+    parser.add_argument("output_zip", type=Path, help="Compatibility output ZIP")
     args = parser.parse_args()
     try:
         build(args.input_zip, args.output_zip)
@@ -359,6 +347,7 @@ def main() -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     return 0
+
 
 if __name__ == "__main__":
     raise SystemExit(main())
