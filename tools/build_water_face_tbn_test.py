@@ -13,17 +13,25 @@ VOXY_READ_EXPECTED = "uniform sampler2D colortex16; // distant water gbuffer 0"
 
 BASE_REQUIRED_MARKERS = {
     "shaders/program/gbuffers_all_solid.fsh": (
+        "#ifdef VOXY",
+        "whitecap_ground_color = vec4(base_color.rgb, 0.0);",
+        "RENDERTARGETS: 16,1",
         "whitecap_ground_color = vec4(base_color.rgb, 1.0);",
-        "RENDERTARGETS: 1",
         "RENDERTARGETS: 15,1",
+        "#else",
     ),
     "shaders/program/d4_deferred_shading.fsh": (
+        "#if defined VOXY",
+        "texelFetch(colortex16, texel, 0)",
+        "vxDepthTexTrans",
+        "max_of(whitecap_ground.rgb) > eps",
+        "#elif !defined LOD_MOD_ACTIVE",
         "texelFetch(colortex15, texel, 0)",
-        "#ifndef LOD_MOD_ACTIVE",
     ),
     "shaders/include/buffers.glsl": (
         "const int colortex16Format = RGBA16;",
         "const int colortex2Format  = RGBA16;",
+        "colortex15Format = RGBA16F",
     ),
     "shaders/program/voxy.json": (
         VOXY_DRAWS_EXPECTED,
@@ -87,18 +95,32 @@ REPLACEMENTS = (
 def validate_v6_compatibility_sources(sources: dict[str, str]) -> None:
     for path, markers in BASE_REQUIRED_MARKERS.items():
         if path not in sources:
-            raise ValueError(f"Corrected Voxy-safe compatibility archive is missing {path}.")
+            raise ValueError(f"Voxy/Whitecap compatibility archive is missing {path}.")
         for marker in markers:
             if marker not in sources[path]:
                 raise ValueError(
-                    f"{path} is not the Voxy-buffer-isolated base; missing marker: {marker}"
+                    f"{path} is not the expected Whitecap/Voxy base; missing marker: {marker}"
                 )
+
     solid = sources["shaders/program/gbuffers_all_solid.fsh"]
+    voxy_solid = solid.split("#else", 1)[0]
     deferred = sources["shaders/program/d4_deferred_shading.fsh"]
-    if "RENDERTARGETS: 16" in solid or "whitecap_ground_color = vec4(base_color.rgb, 0.0);" in solid:
-        raise ValueError("Voxy's colortex16 must not be used by the vanilla solid pass.")
-    if "colortex16" in deferred or "vxDepthTexTrans" in deferred:
-        raise ValueError("Voxy deferred shading must not sample or repurpose its water G-buffer.")
+
+    # Voxy keeps its original translucent G-buffer on colortex16. The solid pass
+    # stores the Whitecap terrain colour there with alpha=0; Voxy water pixels are
+    # distinguished later by the Voxy translucent depth texture.
+    if "RENDERTARGETS: 16,1" not in voxy_solid:
+        raise ValueError("The Voxy solid pass must expose the Whitecap albedo output on colortex16.")
+    if "whitecap_ground_color = vec4(base_color.rgb, 0.0);" not in voxy_solid:
+        raise ValueError("The Voxy Whitecap terrain marker must retain alpha=0.")
+    if "texelFetch(colortex16, texel, 0)" not in deferred:
+        raise ValueError("Voxy deferred shading must read the Whitecap terrain colour from colortex16.")
+    if "vxDepthTexTrans" not in deferred or "max_of(whitecap_ground.rgb) > eps" not in deferred:
+        raise ValueError("The Voxy water-depth and albedo-marker guards are incomplete.")
+    if "uniform sampler2D colortex16; // distant water gbuffer 0" not in sources["shaders/program/c1_blend_layers.fsh"]:
+        raise ValueError("Voxy's original distant-water G-buffer read must remain on colortex16.")
+    if "colortex2" in VOXY_READ_EXPECTED:
+        raise ValueError("Voxy's distant-water G-buffer must not be remapped to colortex2.")
 
 
 def patch_shader(source: str) -> str:
