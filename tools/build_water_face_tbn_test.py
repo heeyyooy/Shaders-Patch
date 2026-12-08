@@ -8,7 +8,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-VOXY_DRAWS_EXPECTED = '"translucentDrawBuffers": [\\n        13,\\n        16\\n    ]'
+VOXY_DRAWS_EXPECTED = '"translucentDrawBuffers": [\n        13,\n        16\n    ]'
 VOXY_READ_EXPECTED = "uniform sampler2D colortex16; // distant water gbuffer 0"
 
 BASE_REQUIRED_MARKERS = {
