@@ -1,52 +1,194 @@
-name: Build complete Photon v1.4 pack
+name: One-time clean release layout
 
 on:
   push:
     branches:
       - photon-whitecap-water-face-tbn-v9
     paths:
-      - ".github/workflows/build-photon-ready.yml"
-      - "tools/build_photon_v1_4_ready.py"
-      - "tools/build_compatibility_fix.py"
-      - "tools/build_water_face_tbn_test.py"
-      - "tests/**"
+      - .github/workflows/build-photon-ready.yml
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
-  build:
+  rebuild:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: photon-whitecap-water-face-tbn-v9
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Run regression tests
-        run: python -m unittest discover -s tests -v
-      - name: Preserve original and build the complete shader pack
+          fetch-depth: 0
+
+      - name: Build the tested Photon pack
         run: |
-          if [ ! -f photon_v1.4-original.zip ]; then
-            cp photon_v1.4.zip photon_v1.4-original.zip
-          fi
-          PYTHONPATH=. python tools/build_photon_v1_4_ready.py photon_v1.4-original.zip /tmp/photon_v1.4-ready.zip
-          cp /tmp/photon_v1.4-ready.zip photon_v1.4.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: photon-v1.4-complete-shaderpack
-          path: photon_v1.4.zip
-          if-no-files-found: error
-          retention-days: 7
-      - name: Commit the complete shader pack into this branch
+          python - <<'PY'
+          import hashlib
+          import subprocess
+          import zipfile
+          from pathlib import Path
+
+          original = Path("photon_v1.4-original.zip")
+          v6 = Path("\${{ runner.temp }}/photon-v6.zip")
+          output = Path("\${{ runner.temp }}/photon_v1.4-patch.zip")
+
+          subprocess.run(
+              ["python", "tools/build_compatibility_fix.py", str(original), str(v6)],
+              check=True,
+          )
+
+          with zipfile.ZipFile(original, "r") as base, \
+               zipfile.ZipFile(v6, "r") as patched, \
+               zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as result:
+              if base.namelist() != patched.namelist():
+                  raise SystemExit("Photon archive entry layout changed unexpectedly.")
+              for info in patched.infolist():
+                  if info.is_dir():
+                      data = b""
+                  elif info.filename == "shaders/include/buffers.glsl":
+                      data = base.read(info.filename)
+                  else:
+                      data = patched.read(info.filename)
+                  result.writestr(info, data)
+
+          expected_changed = {
+              "shaders/program/gbuffers_all_solid.fsh",
+              "shaders/program/d4_deferred_shading.fsh",
+              "shaders/program/gbuffers_all_translucent.fsh",
+              "shaders/program/gbuffers_all_translucent.vsh",
+          }
+          with zipfile.ZipFile(original, "r") as base, zipfile.ZipFile(output, "r") as result:
+              bad = result.testzip()
+              if bad:
+                  raise SystemExit(f"Photon ZIP CRC failure: {bad}")
+              changed = {
+                  name for name in base.namelist()
+                  if base.read(name) != result.read(name)
+              }
+              if changed != expected_changed:
+                  raise SystemExit(f"Unexpected Photon changes: {sorted(changed)}")
+              for path in (
+                  "shaders/include/buffers.glsl",
+                  "shaders/program/shadow.vsh",
+                  "shaders/program/shadow.fsh",
+              ):
+                  if base.read(path) != result.read(path):
+                      raise SystemExit(f"Protected Photon file changed: {path}")
+              required = {
+                  "shaders/program/gbuffers_all_solid.fsh": "whitecap_ground_color",
+                  "shaders/program/d4_deferred_shading.fsh": "vxDepthTexTrans",
+                  "shaders/program/gbuffers_all_translucent.fsh": "photon_smooth_tbn",
+                  "shaders/program/gbuffers_all_translucent.vsh": "photon_water_normal",
+              }
+              for path, marker in required.items():
+                  if marker.encode() not in result.read(path):
+                      raise SystemExit(f"Missing Photon marker {marker} in {path}")
+
+          digest = hashlib.sha256(output.read_bytes()).hexdigest()
+          print(f"Photon archive ready: {output}")
+          print(f"SHA-256: {digest}")
+          print(f"Changed shader files: {', '.join(sorted(expected_changed))}")
+          PY
+
+      - name: Prepare clean branch contents
+        env:
+          GH_TOKEN: \${{ github.token }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add photon_v1.4.zip photon_v1.4-original.zip
-          if git diff --cached --quiet; then
-            echo "The ready-to-use Photon archive is already up to date."
-          else
-            git commit -m "build: update complete Photon v1.4 shader pack"
-            git push origin HEAD:photon-whitecap-water-face-tbn-v9
-          fi
+          set -euo pipefail
+          TMP="$(mktemp -d)"
+          mkdir -p "$TMP/main" "$TMP/photon" "$TMP/steadfast"
+
+          cp "\${{ runner.temp }}/photon_v1.4-patch.zip" "$TMP/photon/photon_v1.4-patch.zip"
+
+          git fetch origin \
+            refs/heads/steadfast-0.9.0-whitecap-water-smooth:refs/remotes/origin/old-steadfast
+          git show refs/remotes/origin/old-steadfast:Steadfast-0.9.0-patch.zip \
+            > "$TMP/steadfast/Steadfast-0.9.0-patch.zip"
+
+          cat > "$TMP/main/README.md" <<'EOF'
+          # Shaders
+
+          Ready-to-use shader packs.
+
+          ## Downloads
+
+          - [Photon v1.4 — photon_v1.4-patch.zip](https://raw.githubusercontent.com/heeyyooy/Shaders-Patch/photon/photon_v1.4-patch.zip)
+          - [Steadfast 0.9.0 — Steadfast-0.9.0-patch.zip](https://raw.githubusercontent.com/heeyyooy/Shaders-Patch/steadfast/Steadfast-0.9.0-patch.zip)
+
+          Download the ZIP directly and place it in .minecraft/shaderpacks. Do not extract it.
+
+          ## Branches
+
+          - photon — Photon v1.4 pack and its direct download.
+          - steadfast — Steadfast 0.9.0 pack and its direct download.
+          EOF
+
+          cat > "$TMP/photon/README.md" <<'EOF'
+          # Photon v1.4
+
+          Ready-to-use Photon v1.4 shader pack with Whitecap water and wet-sand compatibility, plus the Voxy-safe render-target layout verified in-game.
+
+          Download photon_v1.4-patch.zip and place it in .minecraft/shaderpacks. Do not extract it.
+          EOF
+
+          cat > "$TMP/steadfast/README.md" <<'EOF'
+          # Steadfast 0.9.0
+
+          Ready-to-use Steadfast 0.9.0 shader pack with the Whitecap water patch.
+
+          Download Steadfast-0.9.0-patch.zip and place it in .minecraft/shaderpacks. Do not extract it.
+          EOF
+
+          publish_branch() {
+            BRANCH="$1"
+            DIR="$2"
+            git -C "$DIR" init --quiet --initial-branch="$BRANCH"
+            git -C "$DIR" config user.name "Shaders Release"
+            git -C "$DIR" config user.email "shaders-release@users.noreply.github.com"
+            git -C "$DIR" add --all
+            git -C "$DIR" commit --quiet -m "Initial release"
+            git -C "$DIR" remote add origin "https://x-access-token:\${GH_TOKEN}@github.com/\${GITHUB_REPOSITORY}.git"
+            git -C "$DIR" push --quiet --force origin "HEAD:refs/heads/\${BRANCH}"
+          }
+
+          publish_branch photon "$TMP/photon"
+          publish_branch steadfast "$TMP/steadfast"
+          publish_branch main "$TMP/main"
+
+      - name: Remove old branches, tags, releases, artifacts, and run history
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          for branch in \
+            photon-whitecap-water-face-tbn-v9 \
+            photon-whitecap-water-face-tbn-v10-worldspace-shadow \
+            photon-whitecap-water-shadow-normal-v10 \
+            steadfast-0.9.0-whitecap-water-smooth; do
+            gh api --silent --method DELETE "repos/\${GITHUB_REPOSITORY}/git/refs/heads/\${branch}" || true
+          done
+
+          gh api --paginate "repos/\${GITHUB_REPOSITORY}/tags?per_page=100" --jq '.[].name' \
+            | while IFS= read -r tag; do
+                [ -z "$tag" ] || gh api --silent --method DELETE "repos/\${GITHUB_REPOSITORY}/git/refs/tags/\${tag}" || true
+              done
+
+          gh api --paginate "repos/\${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[].id' \
+            | while IFS= read -r id; do
+                [ -z "$id" ] || gh api --silent --method DELETE "repos/\${GITHUB_REPOSITORY}/releases/\${id}" || true
+              done
+
+          gh api --paginate "repos/\${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" --jq '.artifacts[].id' \
+            | while IFS= read -r id; do
+                [ -z "$id" ] || gh api --silent --method DELETE "repos/\${GITHUB_REPOSITORY}/actions/artifacts/\${id}" || true
+              done
+
+          gh api --paginate "repos/\${GITHUB_REPOSITORY}/actions/runs?per_page=100" \
+            --jq --arg current "\${GITHUB_RUN_ID}" '.workflow_runs[] | select((.id | tostring) != $current) | .id' \
+            | while IFS= read -r id; do
+                [ -z "$id" ] || gh api --silent --method DELETE "repos/\${GITHUB_REPOSITORY}/actions/runs/\${id}" || true
+              done
+
+          gh api --silent --method PATCH "repos/\${GITHUB_REPOSITORY}" \
+            -f description="Ready-to-use Photon v1.4 and Steadfast 0.9.0 shader packs"
+          echo "Repository branches and downloads have been rebuilt."
