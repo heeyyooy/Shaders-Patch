@@ -30,6 +30,10 @@ class VoxyShadowStableFadeTests(unittest.TestCase):
         self.assertIn("floor(world_position.xz * 8.0)", FRAGMENT_INPUTS_AND_FUNCTIONS)
         self.assertNotIn("gl_FragCoord", FRAGMENT_MAIN)
 
+    def test_custom_fade_is_scoped_to_voxy(self):
+        self.assertIn("#ifdef VOXY", FRAGMENT_INPUTS_AND_FUNCTIONS)
+        self.assertIn("#if defined VOXY && !defined PROGRAM_SHADOW_ENTITIES", FRAGMENT_MAIN)
+
     def test_patch_modifies_only_the_two_shared_shadow_programs(self):
         vertex = (
             VERTEX_DECL_ANCHOR
