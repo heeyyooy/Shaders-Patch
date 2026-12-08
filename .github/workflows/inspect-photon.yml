@@ -16,6 +16,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Inspect source archive checksum
+        run: |
+          sha1sum photon_v1.4.zip
+          sha256sum photon_v1.4.zip
+          unzip -l photon_v1.4.zip | tail -n 3
       - name: Extract shader source for inspection
         run: |
           python - <<'PY'
