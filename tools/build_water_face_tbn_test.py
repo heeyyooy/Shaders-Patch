@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build Photon v1.4 × Whitecap 2.4.2 water face-TBN isolation test v9."""
+"""Build Photon v1.4 × Whitecap water face-TBN isolation test v9."""
 
 from __future__ import annotations
 
@@ -13,13 +13,13 @@ VOXY_READ_EXPECTED = "uniform sampler2D colortex16; // distant water gbuffer 0"
 
 BASE_REQUIRED_MARKERS = {
     "shaders/program/gbuffers_all_solid.fsh": (
-        "whitecap_ground_color = vec4(base_color.rgb, 0.0);",
-        "RENDERTARGETS: 16,1,2",
+        "whitecap_ground_color = vec4(base_color.rgb, 1.0);",
+        "RENDERTARGETS: 1",
+        "RENDERTARGETS: 15,1",
     ),
     "shaders/program/d4_deferred_shading.fsh": (
-        "texelFetch(vxDepthTexTrans, texel, 0)",
-        "whitecap_ground.a <= eps",
-        "max_of(whitecap_ground.rgb) > eps",
+        "texelFetch(colortex15, texel, 0)",
+        "#ifndef LOD_MOD_ACTIVE",
     ),
     "shaders/include/buffers.glsl": (
         "const int colortex16Format = RGBA16;",
@@ -87,12 +87,18 @@ REPLACEMENTS = (
 def validate_v6_compatibility_sources(sources: dict[str, str]) -> None:
     for path, markers in BASE_REQUIRED_MARKERS.items():
         if path not in sources:
-            raise ValueError(f"Corrected v6 compatibility archive is missing {path}.")
+            raise ValueError(f"Corrected Voxy-safe compatibility archive is missing {path}.")
         for marker in markers:
             if marker not in sources[path]:
                 raise ValueError(
-                    f"{path} is not the corrected Voxy-safe v6 base; missing marker: {marker}"
+                    f"{path} is not the Voxy-buffer-isolated base; missing marker: {marker}"
                 )
+    solid = sources["shaders/program/gbuffers_all_solid.fsh"]
+    deferred = sources["shaders/program/d4_deferred_shading.fsh"]
+    if "RENDERTARGETS: 16" in solid or "whitecap_ground_color = vec4(base_color.rgb, 0.0);" in solid:
+        raise ValueError("Voxy's colortex16 must not be used by the vanilla solid pass.")
+    if "colortex16" in deferred or "vxDepthTexTrans" in deferred:
+        raise ValueError("Voxy deferred shading must not sample or repurpose its water G-buffer.")
 
 
 def patch_shader(source: str) -> str:
@@ -120,7 +126,7 @@ def build(source_zip: Path, destination_zip: Path) -> None:
             try:
                 sources[path] = src.read(path).decode("utf-8")
             except KeyError as exc:
-                raise ValueError(f"Missing corrected v6 compatibility file: {path}") from exc
+                raise ValueError(f"Missing compatibility file: {path}") from exc
         validate_v6_compatibility_sources(sources)
         original_shader = sources[WATER_FRAGMENT]
         patched_shader = patch_shader(original_shader)
@@ -165,13 +171,13 @@ def build(source_zip: Path, destination_zip: Path) -> None:
     print(f"Test ZIP written: {destination_zip}")
     print(f"Changed only: {WATER_FRAGMENT}")
     print("Preserved: Whitecap shaderPackShading, Whitecap geometric waves, Photon WATER_DISPLACEMENT and WATER_WAVES.")
-    print("Changed: flat water projection/classification now uses a stable block-face TBN; smooth Whitecap normals remain for lighting/reflections.")
+    print("Voxy's colortex16 remains exclusive to its water G-buffer and untouched by opaque terrain.")
     print("ZIP CRC and one-file-only checks passed. In-game rendering still needs user verification.")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("input_zip", type=Path, help="Exact working Photon/Whitecap v6 ZIP")
+    parser.add_argument("input_zip", type=Path, help="Voxy-buffer-isolated Photon/Whitecap base ZIP")
     parser.add_argument(
         "output_zip",
         nargs="?",
