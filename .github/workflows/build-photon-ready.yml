@@ -7,7 +7,6 @@ on:
     paths:
       - ".github/workflows/build-photon-ready.yml"
       - "tools/build_photon_v1_4_ready.py"
-      - "tools/build_photon_voxy_stable_shadows.py"
       - "tools/build_compatibility_fix.py"
       - "tools/build_water_face_tbn_test.py"
       - "tests/**"
