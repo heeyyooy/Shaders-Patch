@@ -32,7 +32,7 @@ jobs:
           if [ ! -f photon_v1.4-original.zip ]; then
             cp photon_v1.4.zip photon_v1.4-original.zip
           fi
-          python tools/build_photon_v1_4_ready.py photon_v1.4-original.zip /tmp/photon_v1.4-ready.zip
+          PYTHONPATH=. python tools/build_photon_v1_4_ready.py photon_v1.4-original.zip /tmp/photon_v1.4-ready.zip
           cp /tmp/photon_v1.4-ready.zip photon_v1.4.zip
       - uses: actions/upload-artifact@v4
         with:
