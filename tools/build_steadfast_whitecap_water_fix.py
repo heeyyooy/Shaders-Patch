@@ -101,8 +101,8 @@ TRANSLUCENT_CALL_INSERT = """\t\t\tfragmentColor,
 \t\t\tcameraRelativePos,
 """
 
-VOXY_TRANSLUCENT_CALL_ANCHOR = "\\t\\t\\tworldNormal,\\n\\t\\t\\tcameraRelativePos,\\n"
-VOXY_TRANSLUCENT_CALL_INSERT = "\\t\\t\\tworldNormal,\\n\\t\\t\\tworldNormal,\\n\\t\\t\\tcameraRelativePos,\\n"
+VOXY_TRANSLUCENT_CALL_ANCHOR = "\t\t\tworldNormal,\n\t\t\tcameraRelativePos,\n"
+VOXY_TRANSLUCENT_CALL_INSERT = "\t\t\tworldNormal,\n\t\t\tworldNormal,\n\t\t\tcameraRelativePos,\n"
 
 PARALLAX_SIGNATURE_ANCHOR = """\tfloat3 worldNormal,
 \tfloat3 worldTangent,
@@ -348,9 +348,10 @@ def verify_output(archive: zipfile.ZipFile) -> None:
     if "worldNormal.y > 0.9999" not in translucent:
         raise RuntimeError("Reflection fallback no longer retains the stable face normal.")
     voxy_call = (
-        "\\t\\t\\tworldNormal,\\n"
-        "\\t\\t\\tworldNormal,\\n"
-        "\\t\\t\\tcameraRelativePos,"
+        "\t\t\tworldNormal,\n"
+        "\t\t\tworldNormal,\n"
+        "\t\t\tcameraRelativePos,"
+    )
     )
     if voxy_call not in voxy:
         raise RuntimeError("Voxy's TranslucentLighting call does not provide the new normal argument.")
