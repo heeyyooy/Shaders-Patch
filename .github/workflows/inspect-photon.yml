@@ -1,0 +1,39 @@
+name: Inspect uploaded Photon source
+
+on:
+  push:
+    branches:
+      - photon-whitecap-water-face-tbn-v9
+    paths:
+      - photon_v1.4.zip
+      - .github/workflows/inspect-photon.yml
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract shader source for inspection
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+
+          archive = Path("photon_v1.4.zip")
+          output = Path("photon-source-inspection.zip")
+          with ZipFile(archive) as src, ZipFile(output, "w", ZIP_DEFLATED, compresslevel=6) as dst:
+              names = [name for name in src.namelist()
+                       if name.startswith("shaders/") and not name.endswith("/")]
+              for name in names:
+                  dst.writestr(name, src.read(name))
+          print(f"Archived {len(names)} shader source files")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: photon-source-inspection
+          path: photon-source-inspection.zip
+          if-no-files-found: error
+          retention-days: 2
