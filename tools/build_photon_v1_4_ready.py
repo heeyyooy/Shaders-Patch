@@ -84,8 +84,8 @@ def build(source: Path, destination: Path) -> None:
         water_vsh = read("shaders/program/gbuffers_all_translucent.vsh")
 
         required = [
-            ("Whitecap albedo marker", "whitecap_ground_color = vec4(base_color.rgb, 0.0);", solid),
-            ("Voxy translucent depth guard", "texelFetch(vxDepthTexTrans, texel, 0)", deferred),
+            ("No-LOD Whitecap albedo marker", "whitecap_ground_color = vec4(base_color.rgb, 1.0);", solid),
+            ("No-LOD deferred Whitecap albedo read", "texelFetch(colortex15, texel, 0)", deferred),
             ("Voxy water G-buffer target", '"translucentDrawBuffers": [\n        13,\n        16\n    ]', voxy_json),
             ("Photon normal/specular buffer", "const int colortex2Format  = RGBA16;", buffers),
             ("Voxy water buffer", "const int colortex16Format = RGBA16;", buffers),
@@ -97,13 +97,19 @@ def build(source: Path, destination: Path) -> None:
             if marker not in body:
                 destination.unlink(missing_ok=True)
                 raise RuntimeError(f"Final archive is missing {label}: {marker}")
+        if "RENDERTARGETS: 16" in solid or "whitecap_ground_color = vec4(base_color.rgb, 0.0);" in solid:
+            destination.unlink(missing_ok=True)
+            raise RuntimeError("The ordinary Photon solid pass must not write Whitecap markers into Voxy colortex16.")
+        if "colortex16" in deferred or "vxDepthTexTrans" in deferred:
+            destination.unlink(missing_ok=True)
+            raise RuntimeError("Deferred shading must not repurpose Voxy's colortex16 water G-buffer.")
 
     digest = hashlib.sha256(destination.read_bytes()).hexdigest()
     print(f"Complete Photon shader pack written: {destination}")
     print(f"Changed exactly {len(EXPECTED_CHANGED_FILES)} shader files.")
     print("Included: Whitecap water compatibility and stable water face-TBN.")
     print("Preserved: original Photon shadow.vsh/shadow.fsh; Voxy retains its native shadow-boundary handling.")
-    print("Preserved: Voxy colortex16 water G-buffer and Photon colortex2 normal/specular buffer.")
+    print("Preserved: Voxy exclusively owns colortex16 for water; the Photon solid pass uses original targets 1/2.")
     print(f"SHA-256: {digest}")
     print("ZIP CRC, exact changed-file set, and original shadow-program checks passed.")
     print("In-game shadow appearance still requires visual verification.")
