@@ -111,7 +111,7 @@ def validate_v6_compatibility_sources(sources: dict[str, str]) -> None:
     # distinguished later by the Voxy translucent depth texture.
     if "RENDERTARGETS: 16,1" not in voxy_solid:
         raise ValueError("The Voxy solid pass must expose the Whitecap albedo output on colortex16.")
-    if "whitecap_ground_color = vec4(base_color.rgb, 0.0);" not in voxy_solid:
+    if "whitecap_ground_color = vec4(base_color.rgb, 0.0);" not in solid:
         raise ValueError("The Voxy Whitecap terrain marker must retain alpha=0.")
     if "texelFetch(colortex16, texel, 0)" not in deferred:
         raise ValueError("Voxy deferred shading must read the Whitecap terrain colour from colortex16.")
