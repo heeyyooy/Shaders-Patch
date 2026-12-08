@@ -352,7 +352,6 @@ def verify_output(archive: zipfile.ZipFile) -> None:
         "\t\t\tworldNormal,\n"
         "\t\t\tcameraRelativePos,"
     )
-    )
     if voxy_call not in voxy:
         raise RuntimeError("Voxy's TranslucentLighting call does not provide the new normal argument.")
 
