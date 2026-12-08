@@ -142,7 +142,7 @@ def build(source: Path, destination: Path) -> None:
         if "RENDERTARGETS: 16,1" not in voxy_solid:
             destination.unlink(missing_ok=True)
             raise RuntimeError("The Voxy solid pass is missing the Whitecap terrain albedo output.")
-        if "whitecap_ground_color = vec4(base_color.rgb, 0.0);" not in voxy_solid:
+        if "whitecap_ground_color = vec4(base_color.rgb, 0.0);" not in solid:
             destination.unlink(missing_ok=True)
             raise RuntimeError("The Voxy Whitecap terrain marker must retain alpha=0.")
         if "max_of(whitecap_ground.rgb) > eps" not in deferred or "voxy_translucent_depth >= 1.0" not in deferred:
