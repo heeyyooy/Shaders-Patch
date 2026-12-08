@@ -1,0 +1,53 @@
+name: Build complete Photon v1.4 pack
+
+on:
+  push:
+    branches:
+      - photon-whitecap-water-face-tbn-v9
+    paths:
+      - ".github/workflows/build-photon-ready.yml"
+      - "tools/build_photon_v1_4_ready.py"
+      - "tools/build_photon_voxy_stable_shadows.py"
+      - "tools/build_compatibility_fix.py"
+      - "tools/build_water_face_tbn_test.py"
+      - "tests/**"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: photon-whitecap-water-face-tbn-v9
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run regression tests
+        run: python -m unittest discover -s tests -v
+      - name: Preserve original and build the complete shader pack
+        run: |
+          if [ ! -f photon_v1.4-original.zip ]; then
+            cp photon_v1.4.zip photon_v1.4-original.zip
+          fi
+          python tools/build_photon_v1_4_ready.py photon_v1.4-original.zip /tmp/photon_v1.4-ready.zip
+          cp /tmp/photon_v1.4-ready.zip photon_v1.4.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: photon-v1.4-complete-shaderpack
+          path: photon_v1.4.zip
+          if-no-files-found: error
+          retention-days: 7
+      - name: Commit the complete shader pack into this branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add photon_v1.4.zip photon_v1.4-original.zip
+          if git diff --cached --quiet; then
+            echo "The ready-to-use Photon archive is already up to date."
+          else
+            git commit -m "build: update complete Photon v1.4 shader pack"
+            git push origin HEAD:photon-whitecap-water-face-tbn-v9
+          fi
