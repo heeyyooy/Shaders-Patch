@@ -1,5 +1,7 @@
 # Photon v1.4 patch
 
+The complete Photon v1.4 source archive is stored as `photon_v1.4.zip` in this branch.
+
 A Whitecap compatibility patch for the official Photon v1.4 shader pack. It separates the stable water-face basis used for projection and classification from the smoothly interpolated Whitecap normal used for lighting.
 
 ## Output
