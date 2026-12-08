@@ -21,8 +21,7 @@ class VoxyShadowBoundaryRegressionTests(unittest.TestCase):
         self.assertIn(SSRT_FILE, EXPECTED_CHANGED_FILES)
         self.assertIn("vec3(position_screen_xy, depth_lod)", SSRT_DEPTH_OLD)
         self.assertIn("vec3(position_screen_xy, depth)", SSRT_DEPTH_NEW)
-        self.assertEqual(SSRT_FILES if False else SSRT_FILE,
-                         "shaders/include/lighting/shadows/ssrt.glsl")
+        self.assertEqual(SSRT_FILE, "shaders/include/lighting/shadows/ssrt.glsl")
 
     def test_original_shadow_programs_must_remain_byte_identical(self):
         with tempfile.TemporaryDirectory() as temp:
