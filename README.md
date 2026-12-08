@@ -5,14 +5,14 @@ The `photon_v1.4.zip` file in this branch is the **complete shader pack**. The w
 ## Included changes
 
 - Whitecap 2.4.2 water compatibility.
-- Voxy-safe render targets: Voxy water remains in `colortex16`; Photon normal/specular data remains in `colortex2`.
 - Stable water face-TBN for water projection and top/side classification while retaining smooth Whitecap normals for shading and reflections.
+- No-LOD Whitecap terrain albedo uses colortex15, which is not reserved by a LOD renderer.
 
-## Shadow handling
+## Voxy render-target isolation
 
-Photon's original `shaders/program/shadow.vsh` and `shaders/program/shadow.fsh` are preserved byte-for-byte. The custom world-space Bayer shadow fade from the previous build was removed; it added a second shadow-boundary implementation instead of relying on Voxy's native Iris/Sodium integration.
+Voxy owns `colortex16` for its distant-water G-buffer and declares its translucent outputs as `[13, 16]`. The ordinary Photon solid-terrain pass therefore keeps its original output targets `[1]` / `[1, 2]` when VOXY is defined. The Whitecap albedo marker is not written to or sampled from colortex16. This avoids changing Voxy's render-target flip/ownership during the opaque terrain pass.
 
-The build validates that neither Photon shadow program is changed. ZIP integrity and static checks do not replace in-game testing, so the resulting pack still needs to be checked with the user's exact Voxy/Iris configuration.
+Original Photon `shadow.vsh` and `shadow.fsh` are preserved byte-for-byte.
 
 ## Files
 
@@ -27,4 +27,8 @@ From the repository root:
 python tools/build_photon_v1_4_ready.py photon_v1.4-original.zip photon_v1.4.zip
 ```
 
-The build verifies the original Photon v1.4 SHA-1, builds the Whitecap/VOXY render-target compatibility base, applies the water face-TBN change, then verifies ZIP integrity, the exact set of modified shader files, and unchanged original shadow programs.
+The build verifies the original Photon v1.4 SHA-1, creates the Whitecap/VOXY-compatible base, applies the water face-TBN change, and verifies ZIP integrity, exact changed-file set, Voxy's exclusive colortex16 ownership, and unchanged original shadow programs.
+
+## Validation
+
+Automated tests cover the render-target layout, Whitecap water TBN, Voxy buffer isolation, and original Photon shadow-program preservation. Static ZIP checks do not replace in-game validation with the exact Iris/Voxy configuration.
