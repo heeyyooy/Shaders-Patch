@@ -23,7 +23,7 @@ class WaterFaceTbnTests(unittest.TestCase):
 
     def test_validates_all_corrected_v6_markers(self):
         source_texts = {
-            path: "\\n".join(markers)
+            path: "\n".join(markers)
             for path, markers in BASE_REQUIRED_MARKERS.items()
         }
         validate_v6_compatibility_sources(source_texts)
