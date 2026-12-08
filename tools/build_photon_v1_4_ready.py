@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a complete Photon v1.4 ZIP with Whitecap water and stable Voxy shadows."""
+"""Build a complete Photon v1.4 ZIP with Whitecap water and Voxy compatibility."""
 
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from pathlib import Path
 
 from tools.build_compatibility_fix import build as build_compatibility_v6
 from tools.build_water_face_tbn_test import build as build_water_face_tbn_v9
-from tools.build_photon_voxy_stable_shadows import patch_archive as patch_voxy_shadows
 
 EXPECTED_CHANGED_FILES = {
     "shaders/program/gbuffers_all_solid.fsh",
@@ -20,9 +19,19 @@ EXPECTED_CHANGED_FILES = {
     "shaders/include/buffers.glsl",
     "shaders/program/gbuffers_all_translucent.fsh",
     "shaders/program/gbuffers_all_translucent.vsh",
+}
+SHADOW_FILES = {
     "shaders/program/shadow.vsh",
     "shaders/program/shadow.fsh",
 }
+
+
+def assert_shadow_programs_unchanged(original: zipfile.ZipFile, result: zipfile.ZipFile) -> None:
+    """The Voxy shadow-boundary mixin owns its fade; preserve Photon shadow passes verbatim."""
+    for path in SHADOW_FILES:
+        if original.read(path) != result.read(path):
+            raise RuntimeError(f"Shadow program must remain identical to original Photon: {path}")
+
 
 def build(source: Path, destination: Path) -> None:
     if not source.is_file():
@@ -34,17 +43,15 @@ def build(source: Path, destination: Path) -> None:
         temp = Path(temp_dir)
         v6_zip = temp / "photon-whitecap-voxy-v6.zip"
         v9_zip = temp / "photon-whitecap-water-face-tbn-v9.zip"
-        stable_shadow_zip = temp / "photon-whitecap-voxy-stable-shadows.zip"
 
-        # Rebuild the known-good Whitecap/Photon/Voxy render-target layout,
-        # apply the water face-TBN correction, then replace Voxy's screen-space
-        # shadow dithering with a world-anchored version inside Photon itself.
+        # Build Whitecap/Photon/Voxy render-target compatibility and the water
+        # face-TBN correction. Do not patch the shadow programs: their original
+        # Photon code is compatible with Voxy's own shadow-boundary injection.
         build_compatibility_v6(source, v6_zip)
         build_water_face_tbn_v9(v6_zip, v9_zip)
-        patch_voxy_shadows(v9_zip, stable_shadow_zip)
 
         destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_bytes(stable_shadow_zip.read_bytes())
+        destination.write_bytes(v9_zip.read_bytes())
 
     with zipfile.ZipFile(source, "r") as original, zipfile.ZipFile(destination, "r") as result:
         bad = result.testzip()
@@ -63,6 +70,8 @@ def build(source: Path, destination: Path) -> None:
                 + ", ".join(sorted(changed))
             )
 
+        assert_shadow_programs_unchanged(original, result)
+
         def read(path: str) -> str:
             return result.read(path).decode("utf-8")
 
@@ -73,8 +82,6 @@ def build(source: Path, destination: Path) -> None:
         blend = read("shaders/program/c1_blend_layers.fsh")
         water_fsh = read("shaders/program/gbuffers_all_translucent.fsh")
         water_vsh = read("shaders/program/gbuffers_all_translucent.vsh")
-        shadow_vsh = read("shaders/program/shadow.vsh")
-        shadow_fsh = read("shaders/program/shadow.fsh")
 
         required = [
             ("Whitecap albedo marker", "whitecap_ground_color = vec4(base_color.rgb, 0.0);", solid),
@@ -84,11 +91,6 @@ def build(source: Path, destination: Path) -> None:
             ("Voxy water buffer", "const int colortex16Format = RGBA16;", buffers),
             ("Water face-TBN fix", "photon_face_tbn", water_fsh),
             ("Water smooth normal varying", "photon_water_normal = tbn[2]", water_vsh),
-            ("Shadow world-position varying", "photon_voxy_shadow_world_pos = pos + cameraPosition", shadow_vsh),
-            ("Shadow mixin skip marker", "photon_voxy_shadow_boundary_distance", shadow_fsh),
-            ("World-anchored Bayer pattern", "floor(world_position.xz * 8.0)", shadow_fsh),
-            ("Voxy shadow fade start", "voxyLodBoundaryFadeStart", shadow_fsh),
-            ("Voxy shadow fade end", "voxyLodBoundaryFadeEnd", shadow_fsh),
             ("Original Voxy colortex16 sampler", "uniform sampler2D colortex16; // distant water gbuffer 0", blend),
         ]
         for label, marker, body in required:
@@ -96,18 +98,16 @@ def build(source: Path, destination: Path) -> None:
                 destination.unlink(missing_ok=True)
                 raise RuntimeError(f"Final archive is missing {label}: {marker}")
 
-        fade_block = shadow_fsh.split("void main() {", 1)[1].split("#endif", 1)[0]
-        if "gl_FragCoord" in fade_block:
-            destination.unlink(missing_ok=True)
-            raise RuntimeError("The Voxy shadow fade still depends on screen-space coordinates.")
-
     digest = hashlib.sha256(destination.read_bytes()).hexdigest()
     print(f"Complete Photon shader pack written: {destination}")
     print(f"Changed exactly {len(EXPECTED_CHANGED_FILES)} shader files.")
-    print("Included: Whitecap water compatibility, stable water face-TBN, world-anchored Voxy shadow fade.")
+    print("Included: Whitecap water compatibility and stable water face-TBN.")
+    print("Preserved: original Photon shadow.vsh/shadow.fsh; Voxy retains its native shadow-boundary handling.")
     print("Preserved: Voxy colortex16 water G-buffer and Photon colortex2 normal/specular buffer.")
     print(f"SHA-256: {digest}")
-    print("ZIP CRC and structural checks passed; in-game shadow appearance still requires visual verification.")
+    print("ZIP CRC, exact changed-file set, and original shadow-program checks passed.")
+    print("In-game shadow appearance still requires visual verification.")
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -120,6 +120,7 @@ def main() -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     return 0
+
 
 if __name__ == "__main__":
     raise SystemExit(main())
