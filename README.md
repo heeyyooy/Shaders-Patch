@@ -8,13 +8,13 @@ A Whitecap compatibility patch for the official Photon v1.4 shader pack. It sepa
 
 ## Build
 
-The water-face patch is based on the corrected Voxy-safe v6 compatibility archive. Rebuild that base from the original Photon archive with the updated `main`-branch builder. Do not reuse the older v6 ZIP produced before the Voxy render-target correction:
+Start from the clean official Photon v1.4 archive and build the corrected Voxy-safe compatibility base:
 
 ```bash
 python tools/build_compatibility_fix.py photon_v1.4.zip Photon_v1.4_Whitecap_Compatibility_Fix_v6_Rebuilt.zip
 ```
 
-Then build the named patch archive:
+Then apply the water-face patch:
 
 ```bash
 python tools/build_water_face_tbn_test.py Photon_v1.4_Whitecap_Compatibility_Fix_v6_Rebuilt.zip
@@ -22,7 +22,11 @@ python tools/build_water_face_tbn_test.py Photon_v1.4_Whitecap_Compatibility_Fix
 
 The second command writes `photon_v1.4-patch.zip` in the current directory. An optional second argument can be supplied to choose a different output path.
 
-The compatibility builder is pinned to the official Photon v1.4 source archive. Its Voxy path preserves Photon/Voxy's original `colortex16` water G-buffer and keeps `colortex2` for normal/specular data. It shares the terrain albedo target using an alpha-zero marker and skips that marker where Voxy translucent depth is present. The compatibility build changes five shader files; the follow-up water-face patch changes only:
+**Important:** use this branch's corrected `build_compatibility_fix.py`. Do not use the older builder that moved Voxy's water G-buffer from `colortex16` to `colortex2`. Photon reserves `colortex2` for normal/specular data; reusing it for Voxy water causes a render-target collision. The corrected builder preserves Voxy's original `colortex16` water G-buffer and Photon `colortex2` normal/specular buffer.
+
+The Voxy terrain albedo marker shares `colortex16` with an alpha-zero marker. Deferred shading checks Voxy's translucent depth before reading that marker, so the water G-buffer is not mistaken for terrain albedo.
+
+The compatibility build changes five shader files; the follow-up water-face patch changes only:
 
 - `shaders/program/gbuffers_all_translucent.fsh`
 
@@ -30,9 +34,9 @@ It preserves Whitecap `shaderPackShading`, Whitecap geometric water displacement
 
 ## Validation status
 
-- The original v6 beach/sand compatibility fix is retained; the Voxy render-target mapping has been corrected.
-- The v9 water-face patch passes structural regression tests and ZIP CRC / one-file-only checks. The builder now rejects older v6 archives that moved Voxy's water G-buffer to `colortex2`.
-- The v9 change has not yet been confirmed by live Iris shader compilation or in-game testing. Treat it as a test candidate until the water-surface result is checked in Minecraft.
+- Static compatibility checks verify that Voxy keeps draw buffers `[13, 16]`, Photon keeps `colortex2` for normal/specular data, and the corrected Voxy depth guard is present.
+- The v9 water-face patch changes only the translucent water fragment shader and passes structural regression tests plus ZIP CRC / one-file-only checks.
+- Neither the compatibility base nor v9 has been confirmed by live Iris shader compilation or in-game testing. Treat the archive as a test candidate until checked in Minecraft.
 
 ## Tests
 
