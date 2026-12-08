@@ -1,0 +1,289 @@
+option.STEADFAST=Steadfast Shaders
+option.STEADFAST.comment=Made by coderbot16, the original developer of Iris.
+value.STEADFAST.BY_CODERBOT=by coderbot16
+profile.MINISHITA_HIGH=§aMinishita (WIP)§r style - §b🔥 High§r
+profile.MINISHITA_HIGH=§aMinishita (WIP)§r style - §b🔥 High§r
+profile.MINISHITA_MEDIUM=§aMinishita (WIP)§r style - §a» Medium§r
+profile.MINISHITA_LOW=§aMinishita (WIP)§r style - §e↓ Low§r
+profile.MINISHITA_TOASTER=§aMinishita (WIP)§r style - §c▶ Toaster§r
+profile.PARAGON_HIGH=§a★ Paragon§r style - §b🔥 High§r
+profile.PARAGON_MEDIUM=§a★ Paragon§r style - §a» Medium§r
+profile.PARAGON_LOW=§a★ Paragon§r style - §e↓ Low§r
+profile.PARAGON_TOASTER=§a★ Paragon§r style - §c▶ Toaster§r
+profile.FANTASY_HIGH=§d🪄 Fantasy§r style - §b🔥 High§r
+profile.FANTASY_MEDIUM=§d🪄 Fantasy§r style - §a» Medium§r
+profile.FANTASY_LOW=§d🪄 Fantasy§r style - §e↓ Low§r
+profile.FANTASY_TOASTER=§d🪄 Fantasy§r style - §c▶ Toaster§r
+profile.SEMI_NATURAL_HIGH=§b🗻 Semi-Natural§r style - §b🔥 High§r
+profile.SEMI_NATURAL_MEDIUM=§b🗻 Semi-Natural§r style - §a» Medium§r
+profile.SEMI_NATURAL_LOW=§b🗻 Semi-Natural§r style - §e↓ Low§r
+profile.SEMI_NATURAL_TOASTER=§b🗻 Semi-Natural§r style - §c▶ Toaster§r
+profile.RETRO_MEDIUM=§6😎 Retro§r style - §a» Medium§r
+profile.RETRO_LOW=§6😎 Retro§r style - §e↓ Low§r
+profile.RETRO_TOASTER=§6😎 Retro§r style - §c▶ Toaster§r
+profile.comment=\
+	§a★ Paragon§r: The flagship style of Steadfast.. \
+	Colorful and pleasing, Paragon unifies the Semi-Natural (daytime) and \
+	Fantasy (nighttime) styles and is the very best that Steadfast has to \
+	offer.\n\n\
+	\
+	§d🪄 Fantasy§r: A warm style emphasizing blue and yellow.. \
+	Fantasy draws inspiration from the classic look of Chocapic13's shaders \
+	and edits like Sildur's shaders.\n\n\
+	\
+	§b⛰ Semi-Natural§r: A bright, realism-focused style.. \
+	Semi-Natural draws inspiration from the brighter, colder aesthetic of the \
+	SEUS v10.1 era, and approximates a more "natural" / "realistic" look.\n\n\
+	\
+	§6😎 Retro§r: A warm, cozy, and very lightweight style.. \
+	A throwback to 2012 shaders, Retro features weakened contrast between the \
+	sun and shadows, no directional shading from sunlight (like internal \
+	shaders), and the vanilla water texture.\n\n\
+	\
+	§b🔥 High§r / §a» Medium§r / §e↓ Low§r / §c▶ Toaster§r - Pre-tuned \
+	tradeoffs between quality and performance allowing you to adapt Steadfast \
+	to your device..
+
+screen.EFFECTS=Effects & post-processing
+option.GODRAYS=Godrays
+option.NIGHT_DESATURATION_EFFECT=Night desaturation (Purkinje)
+option.TONEMAP=Tonemap
+value.TONEMAP.TONEMAP_UCHIMURA=Uchimura (Gran Turismo)
+value.TONEMAP.TONEMAP_UNCHARTED2=Hable (Uncharted 2)
+option.SATURATED_TONEMAP=Satured Hable Tonemap
+option.WAVING_FOLIAGE=Waving foliage (wind)
+
+screen.WATER=Water & stained glass
+option.SCREENSPACE_REFLECTIONS=Reflections (screen-space)
+option.SCREENSPACE_REFRACTION=Refraction (screen-space)
+option.ROUGH_REFRACTION=Rough Refraction (blur)
+option.ROUGH_REFRACTION_STRENGTH=Rough Refraction Strength
+option.WATER_SURFACE=Water surface
+value.WATER_SURFACE.NOISE=Waves (noise)
+value.WATER_SURFACE.BASIC=Waves (basic)
+option.FANCY_TRANSLUCENTS=All water/ice effects
+option.VANILLA_ISH_WATER=Vanilla-like water texture
+option.WATER_CAUSTICS=Underwater Caustics
+option.WATER_CAUSTICS_DISTANCE=Caustics Distance
+value.WATER_CAUSTICS_DISTANCE.8.0=Minimum (8 blocks)
+value.WATER_CAUSTICS_DISTANCE.16.0=Very Low (16 blocks)
+value.WATER_CAUSTICS_DISTANCE.24.0=Low (24 blocks)
+value.WATER_CAUSTICS_DISTANCE.32.0=Medium (32 blocks)
+value.WATER_CAUSTICS_DISTANCE.48.0=High (48 blocks)
+value.WATER_CAUSTICS_DISTANCE.64.0=Extreme (64 blocks)
+screen.WATER_SURFACE_NOISE=Noise wave settings
+
+screen.ATMOSPHERE_CLOUDS=Atmosphere & clouds
+option.PLANAR_CLOUD_LAYERS=Cirrus clouds
+value.PLANAR_CLOUD_LAYERS.0=Off
+value.PLANAR_CLOUD_LAYERS.1=Light (1 layer)
+value.PLANAR_CLOUD_LAYERS.2=Medium (2 layers)
+value.PLANAR_CLOUD_LAYERS.3=Heavy (3 layers)
+value.PLANAR_CLOUD_LAYERS.4=Extreme (4 layers)
+option.VANILLA_CLOUDS=Blocky (vanilla) clouds
+option.BORDER_FOG=Border (render distance) fog
+option.ATMOSPHERE_FOG_STRENGTH_NOON=Atmospheric fog at noon
+option.ATMOSPHERE_MODEL=Atmosphere
+value.ATMOSPHERE_MODEL.MINISHITA=Semi-realistic (Nishita)
+value.ATMOSPHERE_MODEL.GRADIENT=Gradient
+option.HORIZON_OCCLUDES_SUN_AND_MOON=Horizon Occludes Sun/Moon
+option.HORIZON_OCCLUDES_SUN_AND_MOON.comment=When enabled, the sun and moon \
+	fade away behind the horizon.
+screen.LEGACY_ATMOSPHERE=Gradient atmosphere settings
+
+screen.LIGHTING=Lighting & shadows
+
+option.ambientOcclusionLevel=Ambient Occlusion (AO)
+value.ambientOcclusionLevel.0.0=Off
+value.ambientOcclusionLevel.0.1=10%
+value.ambientOcclusionLevel.0.2=20%
+value.ambientOcclusionLevel.0.3=30%
+value.ambientOcclusionLevel.0.4=40%
+value.ambientOcclusionLevel.0.5=50%
+value.ambientOcclusionLevel.0.6=60%
+value.ambientOcclusionLevel.0.7=70%
+value.ambientOcclusionLevel.0.8=80%
+value.ambientOcclusionLevel.0.9=90%
+value.ambientOcclusionLevel.1.0=100%
+option.DIRECT_LIGHT_AMBIENT_OCCLUSION=Ambient Occlusion Everywhere
+value.DIRECT_LIGHT_AMBIENT_OCCLUSION.0.0=Off
+value.DIRECT_LIGHT_AMBIENT_OCCLUSION.0.1=10%
+value.DIRECT_LIGHT_AMBIENT_OCCLUSION.0.2=20%
+value.DIRECT_LIGHT_AMBIENT_OCCLUSION.0.3=30%
+value.DIRECT_LIGHT_AMBIENT_OCCLUSION.0.4=40%
+value.DIRECT_LIGHT_AMBIENT_OCCLUSION.0.5=50%
+value.DIRECT_LIGHT_AMBIENT_OCCLUSION.0.6=60%
+value.DIRECT_LIGHT_AMBIENT_OCCLUSION.0.7=70%
+value.DIRECT_LIGHT_AMBIENT_OCCLUSION.0.8=80%
+value.DIRECT_LIGHT_AMBIENT_OCCLUSION.0.9=90%
+value.DIRECT_LIGHT_AMBIENT_OCCLUSION.1.0=100%
+option.DIRECT_LIGHT_AMBIENT_OCCLUSION.comment=Apply ambient occlusion even in \
+	direct sunlight and moonlight. 100% matches vanilla Minecraft lighting and \
+	makes all lighting appear softer, but enabling this is not realistic..
+
+option.BLOCKLIGHT_COLOR=Block light
+value.BLOCKLIGHT_COLOR.BLACKBODY_250K=Red (250K)
+value.BLOCKLIGHT_COLOR.BLACKBODY_500K=Red (500K)
+value.BLOCKLIGHT_COLOR.BLACKBODY_750K=Red (750K)
+value.BLOCKLIGHT_COLOR.BLACKBODY_1000K=Red (1000K)
+value.BLOCKLIGHT_COLOR.BLACKBODY_1250K=Extremely Warm (1250K)
+value.BLOCKLIGHT_COLOR.BLACKBODY_1500K=Extremely Warm (1500K)
+value.BLOCKLIGHT_COLOR.BLACKBODY_1750K=Extremely Warm (1750 K)
+value.BLOCKLIGHT_COLOR.BLACKBODY_2000K=Very Warm (2000 K)
+value.BLOCKLIGHT_COLOR.BLACKBODY_2250K=Very Warm (2250 K)
+value.BLOCKLIGHT_COLOR.BLACKBODY_2500K=Very Warm (2500 K)
+value.BLOCKLIGHT_COLOR.BLACKBODY_2750K=Very Warm (2750 K)
+value.BLOCKLIGHT_COLOR.BLACKBODY_3000K=Warm (3000 K)
+value.BLOCKLIGHT_COLOR.BLACKBODY_3250K=Warm (3250 K)
+value.BLOCKLIGHT_COLOR.BLACKBODY_3500K=Warm (3500 K)
+value.BLOCKLIGHT_COLOR.BLACKBODY_3750K=Warm (3750 K)
+value.BLOCKLIGHT_COLOR.BLACKBODY_4000K=Neutral (4000 K)
+value.BLOCKLIGHT_COLOR.BLACKBODY_4250K=Neutral (4250 K)
+value.BLOCKLIGHT_COLOR.BLACKBODY_4500K=Neutral (4500 K)
+value.BLOCKLIGHT_COLOR.BLACKBODY_4750K=Neutral (4750 K)
+value.BLOCKLIGHT_COLOR.BLACKBODY_5000K=Cool (5000 K)
+value.BLOCKLIGHT_COLOR.BLACKBODY_5250K=Cool (5250 K)
+value.BLOCKLIGHT_COLOR.BLACKBODY_5500K=Cool (5500 K)
+value.BLOCKLIGHT_COLOR.BLACKBODY_5750K=Cool (5750 K)
+value.BLOCKLIGHT_COLOR.BLACKBODY_6000K=Cold (6000 K)
+value.BLOCKLIGHT_COLOR.BLACKBODY_6250K=Cold (6250 K)
+value.BLOCKLIGHT_COLOR.BLACKBODY_6500K=Cold (6500 K)
+value.BLOCKLIGHT_COLOR.BLACKBODY_6750K=Cold (6750 K)
+value.BLOCKLIGHT_COLOR.BLACKBODY_7000K=Very Cold (7000 K)
+value.BLOCKLIGHT_COLOR.BLACKBODY_7250K=Very Cold (7250 K)
+value.BLOCKLIGHT_COLOR.BLACKBODY_7500K=Very Cold (7500 K)
+value.BLOCKLIGHT_COLOR.LIGHT_MAGIC=Purple (Magic)
+value.BLOCKLIGHT_COLOR.LIGHT_CUSTOM=Custom (see sliders)
+
+option.HELD_LIGHT_COLOR=Held light
+value.HELD_LIGHT_COLOR.BLACKBODY_250K=Red (250K)
+value.HELD_LIGHT_COLOR.BLACKBODY_500K=Red (500K)
+value.HELD_LIGHT_COLOR.BLACKBODY_750K=Red (750K)
+value.HELD_LIGHT_COLOR.BLACKBODY_1000K=Red (1000K)
+value.HELD_LIGHT_COLOR.BLACKBODY_1250K=Extremely Warm (1250K)
+value.HELD_LIGHT_COLOR.BLACKBODY_1500K=Extremely Warm (1500K)
+value.HELD_LIGHT_COLOR.BLACKBODY_1750K=Extremely Warm (1750 K)
+value.HELD_LIGHT_COLOR.BLACKBODY_2000K=Very Warm (2000 K)
+value.HELD_LIGHT_COLOR.BLACKBODY_2250K=Very Warm (2250 K)
+value.HELD_LIGHT_COLOR.BLACKBODY_2500K=Very Warm (2500 K)
+value.HELD_LIGHT_COLOR.BLACKBODY_2750K=Very Warm (2750 K)
+value.HELD_LIGHT_COLOR.BLACKBODY_3000K=Warm (3000 K)
+value.HELD_LIGHT_COLOR.BLACKBODY_3250K=Warm (3250 K)
+value.HELD_LIGHT_COLOR.BLACKBODY_3500K=Warm (3500 K)
+value.HELD_LIGHT_COLOR.BLACKBODY_3750K=Warm (3750 K)
+value.HELD_LIGHT_COLOR.BLACKBODY_4000K=Neutral (4000 K)
+value.HELD_LIGHT_COLOR.BLACKBODY_4250K=Neutral (4250 K)
+value.HELD_LIGHT_COLOR.BLACKBODY_4500K=Neutral (4500 K)
+value.HELD_LIGHT_COLOR.BLACKBODY_4750K=Neutral (4750 K)
+value.HELD_LIGHT_COLOR.BLACKBODY_5000K=Cool (5000 K)
+value.HELD_LIGHT_COLOR.BLACKBODY_5250K=Cool (5250 K)
+value.HELD_LIGHT_COLOR.BLACKBODY_5500K=Cool (5500 K)
+value.HELD_LIGHT_COLOR.BLACKBODY_5750K=Cool (5750 K)
+value.HELD_LIGHT_COLOR.BLACKBODY_6000K=Cold (6000 K)
+value.HELD_LIGHT_COLOR.BLACKBODY_6250K=Cold (6250 K)
+value.HELD_LIGHT_COLOR.BLACKBODY_6500K=Cold (6500 K)
+value.HELD_LIGHT_COLOR.BLACKBODY_6750K=Cold (6750 K)
+value.HELD_LIGHT_COLOR.BLACKBODY_7000K=Very Cold (7000 K)
+value.HELD_LIGHT_COLOR.BLACKBODY_7250K=Very Cold (7250 K)
+value.HELD_LIGHT_COLOR.BLACKBODY_7500K=Very Cold (7500 K)
+value.HELD_LIGHT_COLOR.LIGHT_MAGIC=Purple (Magic)
+value.HELD_LIGHT_COLOR.LIGHT_CUSTOM=Custom (see sliders)
+
+screen.MATERIALS=Materials & PBR
+option.EMISSIVE_DETECTION=Detect Common Emissives
+
+screen.RESOURCE_PACK_MATERIALS=Resource Pack Materials
+option.PBR_NORMAL_MAPPING=Normal Mapping (any pack)
+option.PBR_NORMAL_MAPPING.comment=Compatible with all PBR resource packs.
+option.LABPBR_AMBIENT_OCCLUSION=Ambient Occlusion (labPBR)
+option.LABPBR_AMBIENT_OCCLUSION.comment=Requires a labPBR resource pack (most \
+	modern PBR resource packs)
+
+screen.DEVELOPMENT=Development & debugging
+
+option.shadowDistance=Shadow Distance
+value.shadowDistance.32.0=Minimum (2 chunks)
+value.shadowDistance.48.0=Very Low (3 chunks)
+value.shadowDistance.64.0=Low (4 chunks)
+value.shadowDistance.80.0=Low (5 chunks)
+value.shadowDistance.96.0=Low (6 chunks)
+value.shadowDistance.112.0=Medium (7 chunks)
+value.shadowDistance.128.0=Medium (8 chunks)
+value.shadowDistance.144.0=Medium (9 chunks)
+value.shadowDistance.160.0=Normal (10 chunks)
+value.shadowDistance.192.0=High (12 chunks)
+value.shadowDistance.256.0=Extreme (16 chunks)
+option.shadowDistance.comment=The shadow render distance controls how far away \
+	terrain can potentially cast or receive real-time shadows.\n\n\
+	Terrain outside of this distance will cast and receive approximate, static \
+	shadows based on skylight.\n\n\
+	Lower distances mean that less terrain will be rendered, improving frame \
+	rates.\n\n\
+	The actual shadow render distance is capped by the View Distance setting \
+	in Video Settings..
+
+option.sunPathRotation=Sun Path Angle (degrees)
+
+option.SURFACE_COLORS=Surface colors
+value.SURFACE_COLORS.STANDARD=Standard
+value.SURFACE_COLORS.NONE=None (whiteworld)
+value.SURFACE_COLORS.VERTEX_COLOR=Vertex color (foliage)
+option.SURFACE_COLORS.comment=When None, the object's base color is \
+	disregarded in favor of simply treating every surface as white. \
+	With vertex color, only the texture color is disregarded, so foliage \
+	remains green. \
+	Useful for debugging lighting. \
+	Alpha testing is still applied.
+option.SKY_DITHER=Sky dithering strength
+
+screen.WATER_ABSORPTION=Water absorption & scattering
+option.WATER_CHARACTER=Water absorption preset
+value.WATER_CHARACTER.CLEAR=Extremely Clear
+value.WATER_CHARACTER.CUSTOM_WATER_ATTENUATION_COEFFICIENTS=Custom
+
+option.CUSTOM_WATER_ABSORPTION_R=Red
+option.CUSTOM_WATER_ABSORPTION_R_MAGNITUDE=Red ×
+value.CUSTOM_WATER_ABSORPTION_R_MAGNITUDE.0.0001=0.0001/m
+value.CUSTOM_WATER_ABSORPTION_R_MAGNITUDE.0.001=0.001/m
+value.CUSTOM_WATER_ABSORPTION_R_MAGNITUDE.0.01=0.01/m
+value.CUSTOM_WATER_ABSORPTION_R_MAGNITUDE.0.1=0.1/m
+value.CUSTOM_WATER_ABSORPTION_R_MAGNITUDE.1.0=1/m
+value.CUSTOM_WATER_ABSORPTION_R_MAGNITUDE.10.0=10/m
+value.CUSTOM_WATER_ABSORPTION_R_MAGNITUDE.100.0=100/m
+value.CUSTOM_WATER_ABSORPTION_R_MAGNITUDE.1000.0=1000/m
+option.CUSTOM_WATER_ABSORPTION_G=Green
+option.CUSTOM_WATER_ABSORPTION_G_MAGNITUDE=Green ×
+value.CUSTOM_WATER_ABSORPTION_G_MAGNITUDE.0.0001=0.0001/m
+value.CUSTOM_WATER_ABSORPTION_G_MAGNITUDE.0.001=0.001/m
+value.CUSTOM_WATER_ABSORPTION_G_MAGNITUDE.0.01=0.01/m
+value.CUSTOM_WATER_ABSORPTION_G_MAGNITUDE.0.1=0.1/m
+value.CUSTOM_WATER_ABSORPTION_G_MAGNITUDE.1.0=1/m
+value.CUSTOM_WATER_ABSORPTION_G_MAGNITUDE.10.0=10/m
+value.CUSTOM_WATER_ABSORPTION_G_MAGNITUDE.100.0=100/m
+value.CUSTOM_WATER_ABSORPTION_G_MAGNITUDE.1000.0=1000/m
+option.CUSTOM_WATER_ABSORPTION_B=Blue
+option.CUSTOM_WATER_ABSORPTION_B_MAGNITUDE=Blue ×
+value.CUSTOM_WATER_ABSORPTION_B_MAGNITUDE.0.0001=0.0001/m
+value.CUSTOM_WATER_ABSORPTION_B_MAGNITUDE.0.001=0.001/m
+value.CUSTOM_WATER_ABSORPTION_B_MAGNITUDE.0.01=0.01/m
+value.CUSTOM_WATER_ABSORPTION_B_MAGNITUDE.0.1=0.1/m
+value.CUSTOM_WATER_ABSORPTION_B_MAGNITUDE.1.0=1/m
+value.CUSTOM_WATER_ABSORPTION_B_MAGNITUDE.10.0=10/m
+value.CUSTOM_WATER_ABSORPTION_B_MAGNITUDE.100.0=100/m
+value.CUSTOM_WATER_ABSORPTION_B_MAGNITUDE.1000.0=1000/m
+
+option.WATER_SCATTER=Water Scattering
+option.WATER_SCATTER_MAGNITUDE=Water Scattering ×
+value.WATER_SCATTER_MAGNITUDE.0.0001=0.0001/m
+value.WATER_SCATTER_MAGNITUDE.0.001=0.001/m
+value.WATER_SCATTER_MAGNITUDE.0.01=0.01/m
+value.WATER_SCATTER_MAGNITUDE.0.1=0.1/m
+value.WATER_SCATTER_MAGNITUDE.1.0=1/m
+value.WATER_SCATTER_MAGNITUDE.10.0=10/m
+value.WATER_SCATTER_MAGNITUDE.100.0=100/m
+value.WATER_SCATTER_MAGNITUDE.1000.0=1000/m
+
+option.WATER_SCATTER_COLOR_R=Red Scattering Weight
+option.WATER_SCATTER_COLOR_G=Green Scattering Weight
+option.WATER_SCATTER_COLOR_B=Blue Scattering Weight
+option.WATER_SCATTER_LUMINANCE=Water Scattering Luminance
