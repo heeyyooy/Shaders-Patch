@@ -19,13 +19,13 @@ class PhotonWhitecapCompatibilityTests(unittest.TestCase):
     def test_pinned_to_clean_official_photon_v1_4(self):
         self.assertEqual(EXPECTED_SHA1, "96c7730f5891a42e39bbf1f0f5a98fa99628a7fe")
 
-    def test_voxy_keeps_original_solid_render_targets(self):
+    def test_voxy_whitecap_marker_uses_colortex16_without_remapping_its_water_gbuffer(self):
         self.assertIn("#ifdef VOXY", NEW_SOLID_OUTPUTS)
-        self.assertIn("layout(location = 0) out vec4 gbuffer_data_0;", NEW_SOLID_OUTPUTS)
-        self.assertIn("layout(location = 1) out vec4 gbuffer_data_1;", NEW_SOLID_OUTPUTS)
-        self.assertIn("/* RENDERTARGETS: 1 */", NEW_SOLID_OUTPUTS)
-        self.assertNotIn("RENDERTARGETS: 16", NEW_SOLID_OUTPUTS)
-        self.assertNotIn("whitecap_ground_color", NEW_SOLID_OUTPUTS.split("#else", 1)[0])
+        self.assertIn("layout(location = 0) out vec4 whitecap_ground_color;", NEW_SOLID_OUTPUTS)
+        self.assertIn("layout(location = 1) out vec4 gbuffer_data_0;", NEW_SOLID_OUTPUTS)
+        self.assertIn("/* RENDERTARGETS: 16,1 */", NEW_SOLID_OUTPUTS)
+        self.assertIn("whitecap_ground_color = vec4(base_color.rgb, 0.0);", NEW_ALBEDO_PACK)
+        self.assertIn("whitecap_ground_color", NEW_SOLID_OUTPUTS.split("#else", 1)[0])
 
     def test_no_lod_whitecap_marker_uses_colortex15_only(self):
         self.assertIn("RENDERTARGETS: 15,1", NEW_SOLID_OUTPUTS)
@@ -33,10 +33,14 @@ class PhotonWhitecapCompatibilityTests(unittest.TestCase):
         self.assertNotIn("colortex16", NEW_ALBEDO_PACK)
         self.assertNotIn("colortex17", NEW_SOLID_OUTPUTS + NEW_DEFERRED_ALBEDO)
 
-    def test_deferred_reads_washed_colour_only_without_lod_mod(self):
-        self.assertIn("#ifndef LOD_MOD_ACTIVE", NEW_DEFERRED_ALBEDO)
+    def test_deferred_reads_voxy_marker_with_water_depth_guard_and_no_lod_marker(self):
+        self.assertIn("#if defined VOXY", NEW_DEFERRED_ALBEDO)
+        self.assertIn("texelFetch(colortex16, texel, 0)", NEW_DEFERRED_ALBEDO)
+        self.assertIn("vxDepthTexTrans", NEW_DEFERRED_ALBEDO)
+        self.assertIn("voxy_translucent_depth >= 1.0", NEW_DEFERRED_ALBEDO)
+        self.assertIn("max_of(whitecap_ground.rgb) > eps", NEW_DEFERRED_ALBEDO)
+        self.assertIn("#elif !defined LOD_MOD_ACTIVE", NEW_DEFERRED_ALBEDO)
         self.assertIn("texelFetch(colortex15, texel, 0)", NEW_DEFERRED_ALBEDO)
-        self.assertNotIn("colortex16", NEW_DEFERRED_ALBEDO)
         self.assertIn("uint material_mask = uint(255.0 * data[1].y);", NEW_DEFERRED_ALBEDO)
 
     def test_voxy_keeps_original_water_gbuffer(self):
@@ -45,8 +49,8 @@ class PhotonWhitecapCompatibilityTests(unittest.TestCase):
         self.assertEqual(VOXY_DRAWS_EXPECTED.splitlines()[2].strip(), "16")
         self.assertIn("colortex16", VOXY_READ_EXPECTED)
         self.assertNotIn("colortex2", VOXY_READ_EXPECTED)
-        self.assertNotIn("RENDERTARGETS: 16", NEW_SOLID_OUTPUTS)
-        self.assertNotIn("whitecap_ground_color", NEW_SOLID_OUTPUTS.split("#else", 1)[0])
+        self.assertIn("RENDERTARGETS: 16,1", NEW_SOLID_OUTPUTS)
+        self.assertIn("whitecap_ground_color = vec4(base_color.rgb, 0.0);", NEW_ALBEDO_PACK)
         self.assertIn("gbuffer_data_1", NEW_SOLID_OUTPUTS)
 
     def test_water_foam_colour_mapping_is_correct(self):
