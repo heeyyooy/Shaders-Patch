@@ -1,6 +1,7 @@
 name: One-time clean release layout
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - photon-whitecap-water-face-tbn-v9
@@ -28,8 +29,8 @@ jobs:
           from pathlib import Path
 
           original = Path("photon_v1.4-original.zip")
-          v6 = Path("\${{ runner.temp }}/photon-v6.zip")
-          output = Path("\${{ runner.temp }}/photon_v1.4-patch.zip")
+          v6 = Path("${{ runner.temp }}/photon-v6.zip")
+          output = Path("${{ runner.temp }}/photon_v1.4-patch.zip")
 
           subprocess.run(
               ["python", "tools/build_compatibility_fix.py", str(original), str(v6)],
@@ -91,13 +92,13 @@ jobs:
 
       - name: Prepare clean branch contents
         env:
-          GH_TOKEN: \${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           TMP="$(mktemp -d)"
           mkdir -p "$TMP/main" "$TMP/photon" "$TMP/steadfast"
 
-          cp "\${{ runner.temp }}/photon_v1.4-patch.zip" "$TMP/photon/photon_v1.4-patch.zip"
+          cp "${{ runner.temp }}/photon_v1.4-patch.zip" "$TMP/photon/photon_v1.4-patch.zip"
 
           git fetch origin \
             refs/heads/steadfast-0.9.0-whitecap-water-smooth:refs/remotes/origin/old-steadfast
@@ -146,8 +147,8 @@ jobs:
             git -C "$DIR" config user.email "shaders-release@users.noreply.github.com"
             git -C "$DIR" add --all
             git -C "$DIR" commit --quiet -m "Initial release"
-            git -C "$DIR" remote add origin "https://x-access-token:\${GH_TOKEN}@github.com/\${GITHUB_REPOSITORY}.git"
-            git -C "$DIR" push --quiet --force origin "HEAD:refs/heads/\${BRANCH}"
+            git -C "$DIR" remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+            git -C "$DIR" push --quiet --force origin "HEAD:refs/heads/${BRANCH}"
           }
 
           publish_branch photon "$TMP/photon"
@@ -156,7 +157,7 @@ jobs:
 
       - name: Remove old branches, tags, releases, artifacts, and run history
         env:
-          GH_TOKEN: \${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
@@ -165,30 +166,30 @@ jobs:
             photon-whitecap-water-face-tbn-v10-worldspace-shadow \
             photon-whitecap-water-shadow-normal-v10 \
             steadfast-0.9.0-whitecap-water-smooth; do
-            gh api --silent --method DELETE "repos/\${GITHUB_REPOSITORY}/git/refs/heads/\${branch}" || true
+            gh api --silent --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/heads/${branch}" || true
           done
 
-          gh api --paginate "repos/\${GITHUB_REPOSITORY}/tags?per_page=100" --jq '.[].name' \
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/tags?per_page=100" --jq '.[].name' \
             | while IFS= read -r tag; do
-                [ -z "$tag" ] || gh api --silent --method DELETE "repos/\${GITHUB_REPOSITORY}/git/refs/tags/\${tag}" || true
+                [ -z "$tag" ] || gh api --silent --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/${tag}" || true
               done
 
-          gh api --paginate "repos/\${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[].id' \
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[].id' \
             | while IFS= read -r id; do
-                [ -z "$id" ] || gh api --silent --method DELETE "repos/\${GITHUB_REPOSITORY}/releases/\${id}" || true
+                [ -z "$id" ] || gh api --silent --method DELETE "repos/${GITHUB_REPOSITORY}/releases/${id}" || true
               done
 
-          gh api --paginate "repos/\${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" --jq '.artifacts[].id' \
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" --jq '.artifacts[].id' \
             | while IFS= read -r id; do
-                [ -z "$id" ] || gh api --silent --method DELETE "repos/\${GITHUB_REPOSITORY}/actions/artifacts/\${id}" || true
+                [ -z "$id" ] || gh api --silent --method DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}" || true
               done
 
-          gh api --paginate "repos/\${GITHUB_REPOSITORY}/actions/runs?per_page=100" \
-            --jq --arg current "\${GITHUB_RUN_ID}" '.workflow_runs[] | select((.id | tostring) != $current) | .id' \
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100" \
+            --jq --arg current "${GITHUB_RUN_ID}" '.workflow_runs[] | select((.id | tostring) != $current) | .id' \
             | while IFS= read -r id; do
-                [ -z "$id" ] || gh api --silent --method DELETE "repos/\${GITHUB_REPOSITORY}/actions/runs/\${id}" || true
+                [ -z "$id" ] || gh api --silent --method DELETE "repos/${GITHUB_REPOSITORY}/actions/runs/${id}" || true
               done
 
-          gh api --silent --method PATCH "repos/\${GITHUB_REPOSITORY}" \
+          gh api --silent --method PATCH "repos/${GITHUB_REPOSITORY}" \
             -f description="Ready-to-use Photon v1.4 and Steadfast 0.9.0 shader packs"
           echo "Repository branches and downloads have been rebuilt."
